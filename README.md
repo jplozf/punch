@@ -104,6 +104,16 @@ pi 2 *                                  # 6.283185307179586
 
 Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the string words: your definition takes priority.
 
+## Math library
+
+`math.punch` adds `square`, `cube`, `neg`, `abs`, `max`, `min`, `floor`, `ceil`, `round`, `fact`, `stirling`, `fib`, `gcd`, `lcm`, `prime?`, `sum`, `product`, `mean`, `hypot`, `deg>rad`, `rad>deg`, `sinh`, `cosh`, `tanh` and `roots`.
+
+To load it at every start, copy it to `~/.punch/` and add this line to `~/.punch/init.punch`:
+
+```
+"math.punch" import
+```
+
 ## Words
 
 Stack effects read `( before -- after )`. Run `help` in the REPL for details.

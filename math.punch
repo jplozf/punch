@@ -1,0 +1,61 @@
+# math.punch - mathematical words for punch
+
+# Basics
+{ dup * }       'square sto   'square "( x -- x^2 )" doc
+{ dup dup * * } 'cube sto     'cube "( x -- x^3 )" doc
+{ 0 swap - }    'neg sto      'neg "( x -- -x )" doc
+{ dup 0 < { neg } if } 'abs sto   'abs "( x -- |x| )" doc
+{ over over < { swap } if drop } 'max sto   'max "( a b -- largest )" doc
+{ over over > { swap } if drop } 'min sto   'min "( a b -- smallest )" doc
+
+# Rounding
+{ dup dup 1 mod - swap over < { 1 - } if } 'floor sto   'floor "( x -- n ) round down" doc
+{ neg floor neg } 'ceil sto    'ceil "( x -- n ) round up" doc
+{ 0.5 + floor }   'round sto   'round "( x -- n ) nearest, halves go up" doc
+
+# Integers
+{ 1 + 1 swap range 1 { * } reduce } 'fact sto   'fact "( n -- n! ) for n >= 0" doc
+{ 0 1 rot { swap over + } times drop } 'fib sto   'fib "( n -- F(n) )" doc
+{ { dup 0 != } { swap over mod } while drop abs } 'gcd sto   'gcd "( a b -- gcd )" doc
+{
+  over over gcd
+  dup 0 == { drop drop drop 0 } { rot swap / * abs } ifelse
+} 'lcm sto   'lcm "( a b -- lcm )" doc
+{
+  dup 2 < over 1 mod 0 != or
+  { drop false }
+  {
+    2                                   # n divisor
+    { over over dup * >= { over over mod 0 != } { false } ifelse }
+    { 1 + }
+    while
+    dup * <                             # no divisor up to sqrt(n)
+  } ifelse
+} 'prime? sto   'prime? "( n -- bool )" doc
+
+# Stirling's approximation: n! ~ sqrt(2 pi n) (n/e)^n
+{ dup dup e / swap pow swap 2 * pi * sqrt * } 'stirling sto
+'stirling "( n -- ~n! ) for n >= 1" doc
+
+# Lists
+{ 0 { + } reduce } 'sum sto       'sum "( arr -- total )" doc
+{ 1 { * } reduce } 'product sto   'product "( arr -- product )" doc
+{ dup sum swap len / } 'mean sto  'mean "( arr -- average )" doc
+
+# Geometry and angles
+{ square swap square + sqrt } 'hypot sto   'hypot "( a b -- c )" doc
+{ pi * 180 / } 'deg>rad sto   'deg>rad "( deg -- rad )" doc
+{ 180 * pi / } 'rad>deg sto   'rad>deg "( rad -- deg )" doc
+
+# Hyperbolic functions
+{ dup exp swap neg exp - 2 / } 'sinh sto   'sinh "( x -- sinh(x) )" doc
+{ dup exp swap neg exp + 2 / } 'cosh sto   'cosh "( x -- cosh(x) )" doc
+{ dup sinh swap cosh / }       'tanh sto   'tanh "( x -- tanh(x) )" doc
+
+# Real roots of ax^2 + bx + c = 0
+{
+  over square 3 pick 2 pick * 4 * - sqrt   # a b c s
+  swap drop rot 2 * rot rot                # 2a b s
+  over neg over + 3 pick /                 # 2a b s x1
+  rot neg rot - rot /                      # x1 x2
+} 'roots sto   'roots "( a b c -- x1 x2 ) real roots, a != 0" doc
