@@ -1,0 +1,148 @@
+# punch
+
+A small RPN (Reverse Polish Notation) REPL and scripting language written in Go.
+
+```
+punch> 2 3 + 4 *
+0: 20
+```
+
+## Features
+
+- Numbers, strings, booleans, arrays, dictionaries and code blocks
+- Variables and user-defined words, with docstrings
+- `map`, `filter`, `reduce`, `while` and other control words
+- Line editing, history and Tab completion
+- A stack and variables that persist between sessions
+- Safe lines: if a line fails, the stack and variables are rolled back
+
+## Build
+
+You need Go 1.21 or later. `make` and `git` are used to stamp the version.
+
+```sh
+make          # builds ./punch
+make install  # installs into your Go bin directory
+make test     # runs the tests
+```
+
+The version has the form `N.n-abcdef`: major version, number of git commits and short commit hash. A plain `go build` reports `0.0-dev`.
+
+## Usage
+
+```sh
+punch                      # start the REPL
+punch script.punch         # run a script and exit
+punch -i script.punch      # run a script, then start the REPL
+punch -no-state            # don't load or save the session
+punch -version             # print the version
+```
+
+Running scripts without `-i` neither loads nor saves the session.
+
+## The stack
+
+Values are pushed on the stack, and words consume them. The top three items are shown after each line, with the top at the bottom:
+
+```
+punch> 1 2 3 4 5
+   ... 2 more
+2: 3
+1: 4
+0: 5
+```
+
+A line stays open (`...` prompt) until its quotes, `{ }` and `[ ]` are balanced. `#` starts a comment.
+
+## Examples
+
+```
+# Arithmetic
+3 4 + 2 *                               # 14
+pi 2 *                                  # 6.283185307179586
+
+# Arrays
+[ 1 2 3 4 ] { dup * } map               # [ 1 4 9 16 ]
+1 11 range { 2 mod 0 == } filter        # [ 2 4 6 8 10 ]
+[ 1 2 3 4 ] 0 { + } reduce              # 10
+
+# Conditions and loops
+7 0 > { "positive" println } if         # prints positive
+1 { dup 100 < } { 2 * } while           # 128
+
+# Dictionaries
+{:} "name" "punch" dset "name" dget     # "punch"
+
+# Strings
+"world" "hello, %v!" format println     # prints hello, world!
+```
+
+## Strings
+
+```
+"  Punch " trim upper                   # "PUNCH"
+"a,b,c" "," split                       # [ "a" "b" "c" ]
+[ 1 2 3 ] "-" join                      # "1-2-3"
+"hello world" 0 5 substr                # "hello"
+"42" >num 1 +                           # 43
+```
+
+`concat`, `len` and `format` work on strings too. Positions start at 0 and count characters; in `substr`, negative positions count from the end.
+
+## Variables and your own words
+
+`sto` stores a value under a `'name`. Storing a block creates a new word:
+
+```
+{ dup * } 'square sto
+'square "Square a number" doc
+7 square                                # 49
+'square rcl                             # { dup * }
+'square help                            # show its documentation
+'square del                             # remove it
+```
+
+Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the string words: your definition takes priority.
+
+## Words
+
+Stack effects read `( before -- after )`. Run `help` in the REPL for details.
+
+| Category | Words |
+|---|---|
+| Math | `+` `-` `*` `/` `mod` `pow` `sqrt` `sin` `cos` `tan` `asin` `acos` `atan` `atan2` `exp` `ln` `log` `log2` `pi` `e` |
+| Logic | `<` `<=` `>` `>=` `==` `!=` `and` `or` `not` `true` `false` |
+| Stack | `dup` `drop` `swap` `over` `rot` `pick` `depth` `clear` |
+| Data | `concat` `len` `get` `set` `append` `head` `tail` `range` `dict` `dget` `dset` `has` `keys` |
+| Strings | `upper` `lower` `trim` `reverse` `split` `join` `replace` `contains` `starts` `ends` `find` `substr` `repeat` `>str` `>num` |
+| Control | `exec` `if` `ifelse` `times` `while` `each` `map` `filter` `reduce` |
+| System | `sto` `rcl` `del` `doc` `vars` `print` `println` `format` `import` `help` `undo` `exit` `quit` `bye` |
+
+Angles are in radians. To convert from degrees: `pi * 180 /`. `log` is base 10.
+
+## Keys
+
+| Key | Action |
+|---|---|
+| Tab | Complete a word or variable name |
+| Ctrl+C | Stop a running program, cancel an unfinished line, or quit on an empty prompt |
+| Ctrl+D | Quit |
+
+## Files
+
+Everything lives in `~/.punch/`:
+
+| File | Contents |
+|---|---|
+| `init.punch` | Script run at every start |
+| `state.json` | Saved stack, variables and docstrings |
+| `history` | Command history |
+
+Use `init.punch` for definitions. Anything it leaves on the stack is added again at every start.
+
+## Limitations
+
+- `undo` must be alone on its line, and only covers the current session. It can't take back printed output.
+- Recursion is limited to 10,000 levels and `range` to 10,000,000 elements.
+- Two REPLs running at once overwrite each other's saved state.
+- Non-empty dictionaries have no literal syntax: build them with `dset`.
