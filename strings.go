@@ -11,8 +11,8 @@ import (
 
 const maxStringLen = 10_000_000 // bytes produced by repeat
 
-// stringWord is a word that takes a fixed list of arguments and returns one value.
-type stringWord struct {
+// nativeWord is a word that takes a fixed list of arguments and returns one value.
+type nativeWord struct {
 	effect, summary string
 	args            string // one letter per argument: s=string n=number a=array ?=any
 	fn              func(a []Value) (Value, error)
@@ -22,8 +22,7 @@ func str(s string) Value   { return Value{Kind: KindString, Str: s} }
 func num(n int) Value      { return Value{Kind: KindNumber, Num: float64(n)} }
 func boolean(b bool) Value { return Value{Kind: KindBool, Bool: b} }
 
-// stringWords can be overridden by a user definition of the same name.
-var stringWords = map[string]stringWord{
+var stringWords = map[string]nativeWord{
 	"upper": {"( s -- S )", "Convert to upper case", "s", func(a []Value) (Value, error) {
 		return str(strings.ToUpper(a[0].Str)), nil
 	}},
@@ -108,13 +107,19 @@ var stringWords = map[string]stringWord{
 	}},
 }
 
-func init() {
-	for name, w := range stringWords {
-		builtinDocs[name] = wordDoc{"String", w.effect, w.summary}
+// nativeWords can be overridden by a user definition of the same name.
+var nativeWords = map[string]nativeWord{}
+
+func register(category string, words map[string]nativeWord) {
+	for name, w := range words {
+		nativeWords[name] = w
+		builtinDocs[name] = wordDoc{category, w.effect, w.summary}
 	}
 }
 
-func (vm *VM) runStringWord(name string, w stringWord) error {
+func init() { register("String", stringWords) }
+
+func (vm *VM) runNativeWord(name string, w nativeWord) error {
 	kinds := map[byte]ValueKind{'s': KindString, 'n': KindNumber, 'a': KindArray}
 	first := len(vm.Stack) - len(w.args)
 	if first < 0 {

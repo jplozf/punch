@@ -89,6 +89,20 @@ pi 2 *                                  # 6.283185307179586
 
 `concat`, `len` and `format` work on strings too. Positions start at 0 and count characters; in `substr`, negative positions count from the end.
 
+## Date and time
+
+A time is a number: seconds since 1970-01-01 UTC, so `+` and `-` work on it. Calendar words use your local time zone.
+
+```
+now datetime                            # current date and time
+now 3600 + time                         # the time in one hour
+today 30 add-days date                  # the date in 30 days
+today "2027-01-01" >date days-between   # days until New Year 2027
+"2027-01-01" >date weekday              # "Friday"
+```
+
+Use `add-days` rather than adding 86400, which drifts by an hour across a daylight saving change.
+
 ## Variables and your own words
 
 `sto` stores a value under a `'name`. Storing a block creates a new word:
@@ -102,7 +116,7 @@ pi 2 *                                  # 6.283185307179586
 'square del                             # remove it
 ```
 
-Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the string words: your definition takes priority.
+Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the string and time words: your definition takes priority.
 
 ## Math library
 
@@ -125,6 +139,7 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 | Stack | `dup` `drop` `swap` `over` `rot` `pick` `depth` `clear` |
 | Data | `concat` `len` `get` `set` `append` `head` `tail` `range` `dict` `dget` `dset` `has` `keys` |
 | Strings | `upper` `lower` `trim` `reverse` `split` `join` `replace` `contains` `starts` `ends` `find` `substr` `repeat` `>str` `>num` |
+| Time | `now` `today` `year` `month` `day` `hour` `minute` `second` `weekday` `date` `time` `datetime` `>date` `add-days` `days-between` |
 | Control | `exec` `if` `ifelse` `times` `while` `each` `map` `filter` `reduce` |
 | System | `sto` `rcl` `del` `doc` `vars` `print` `println` `format` `import` `help` `undo` `exit` `quit` `bye` |
 

@@ -183,8 +183,8 @@ func checkDomain(name string, x float64) error {
 func overridable(name string) bool {
 	_, isConst := constants[name]
 	_, isFunc := mathFuncs[name]
-	_, isString := stringWords[name]
-	return isConst || isFunc || isString || name == "atan2"
+	_, isNative := nativeWords[name]
+	return isConst || isFunc || isNative || name == "atan2"
 }
 
 var builtinDocs = map[string]wordDoc{
@@ -498,7 +498,7 @@ func (vm *VM) PrintHelp() {
 		}
 	}
 
-	categories := []string{"Math", "Logic", "Stack", "Data", "String", "Control", "System"}
+	categories := []string{"Math", "Logic", "Stack", "Data", "String", "Time", "Control", "System"}
 	for _, cat := range categories {
 		var names []string
 		for name, doc := range builtinDocs {
@@ -510,7 +510,7 @@ func (vm *VM) PrintHelp() {
 		fmt.Printf("\n[%s]\n", cat)
 		for _, name := range names {
 			doc := builtinDocs[name]
-			fmt.Printf("  %-8s %-28s %s\n", name, doc.Effect, doc.Summary)
+			fmt.Printf("  %-12s %-28s %s\n", name, doc.Effect, doc.Summary)
 		}
 	}
 
@@ -1559,8 +1559,8 @@ func (vm *VM) execToken(tok string) error {
 	if tok == "atan2" {
 		return vm.binaryNumOp(math.Atan2)
 	}
-	if w, ok := stringWords[tok]; ok {
-		return vm.runStringWord(tok, w)
+	if w, ok := nativeWords[tok]; ok {
+		return vm.runNativeWord(tok, w)
 	}
 	if num, ok := constants[tok]; ok {
 		vm.Push(Value{Kind: KindNumber, Num: num})
