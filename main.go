@@ -270,7 +270,7 @@ var builtinDocs = map[string]wordDoc{
 	"print":   {"System", "( val -- )", "Print value without trailing newline"},
 	"println": {"System", "( val -- )", "Print value followed by newline"},
 	"format":  {"System", "( a... tmpl -- str )", "Format %v placeholders in tmpl with stack items"},
-	"import":  {"System", "( path -- ... )", "Evaluate a .punch file from path"},
+	"import":  {"System", "( path -- ... )", "Evaluate a script file from path"},
 	"help":    {"System", "( ['sym] -- )", "Show all docs, or details for 'sym / \"word\""},
 	"exit":    {"System", "( -- )", "Exit the REPL"},
 	"quit":    {"System", "( -- )", "Exit the REPL"},
@@ -369,7 +369,7 @@ func NewVM(persist bool) (*VM, error) {
 		Docs:        make(map[string]string),
 		StateDir:    dir,
 		StateFile:   filepath.Join(dir, "state.json"),
-		InitFile:    filepath.Join(dir, "init.punch"),
+		InitFile:    filepath.Join(dir, "init.rpn"),
 		HistoryFile: filepath.Join(dir, "history"),
 		Persist:     persist,
 	}
@@ -378,24 +378,27 @@ func NewVM(persist bool) (*VM, error) {
 			fmt.Fprintf(os.Stderr, "warning: %v\n", err)
 		}
 	}
-	// A broken init.punch must not lock you out of the REPL.
+	// A broken init script must not lock you out of the REPL.
 	before := vm.snapshot()
 	if err := vm.LoadInitScript(); err != nil && !errors.Is(err, errExit) {
 		vm.restore(before)
-		fmt.Fprintf(os.Stderr, "warning: init.punch: %v\n", err)
+		fmt.Fprintf(os.Stderr, "warning: init script: %v\n", err)
 	}
 	return vm, nil
 }
 
-// LoadInitScript evaluates ~/.punch/init.punch if it exists.
+// LoadInitScript evaluates ~/.punch/init.rpn if it exists, or else the
+// init.punch used by earlier versions.
 func (vm *VM) LoadInitScript() error {
-	if _, err := os.Stat(vm.InitFile); errors.Is(err, os.ErrNotExist) {
-		return nil
+	for _, path := range []string{vm.InitFile, filepath.Join(vm.StateDir, "init.punch")} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			return vm.EvalFile(path)
+		}
 	}
-	return vm.EvalFile(vm.InitFile)
+	return nil
 }
 
-// EvalFile reads and executes a .punch script file.
+// EvalFile reads and executes a script file.
 func (vm *VM) EvalFile(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -1921,7 +1924,7 @@ func main() {
 	noState := flag.Bool("no-state", false, "do not load or save ~/.punch/state.json")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: %s [options] [script.punch ...]\n\nOptions:\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "Usage: %s [options] [script.rpn ...]\n\nOptions:\n", os.Args[0])
 		flag.PrintDefaults()
 	}
 	flag.Parse()

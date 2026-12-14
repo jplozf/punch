@@ -32,8 +32,8 @@ The version has the form `N.n-abcdef`: major version, number of git commits and 
 
 ```sh
 punch                      # start the REPL
-punch script.punch         # run a script and exit
-punch -i script.punch      # run a script, then start the REPL
+punch script.rpn         # run a script and exit
+punch -i script.rpn      # run a script, then start the REPL
 punch -no-state            # don't load or save the session
 punch -version             # print the version
 ```
@@ -103,6 +103,14 @@ today "2027-01-01" >date days-between   # days until New Year 2027
 
 Use `add-days` rather than adding 86400, which drifts by an hour across a daylight saving change.
 
+## Random numbers
+
+```
+rnd                                     # 0 <= x < 1
+1 6 rnd-int                             # a die roll
+0 5 range { drop 1 6 rnd-int } map      # five die rolls
+```
+
 ## Variables and your own words
 
 `sto` stores a value under a `'name`. Storing a block creates a new word:
@@ -116,17 +124,44 @@ Use `add-days` rather than adding 86400, which drifts by an hour across a daylig
 'square del                             # remove it
 ```
 
-Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the string and time words: your definition takes priority.
+Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the random, string and time words: your definition takes priority.
 
 ## Math library
 
-`math.punch` adds `square`, `cube`, `neg`, `abs`, `max`, `min`, `floor`, `ceil`, `round`, `fact`, `stirling`, `fib`, `gcd`, `lcm`, `prime?`, `sum`, `product`, `mean`, `hypot`, `deg>rad`, `rad>deg`, `sinh`, `cosh`, `tanh` and `roots`.
+`math.rpn` adds `square`, `cube`, `neg`, `abs`, `max`, `min`, `floor`, `ceil`, `round`, `fact`, `stirling`, `fib`, `gcd`, `lcm`, `prime?`, `sum`, `product`, `mean`, `hypot`, `deg>rad`, `rad>deg`, `sinh`, `cosh`, `tanh` and `roots`.
 
-To load it at every start, copy it to `~/.punch/` and add this line to `~/.punch/init.punch`:
+To load it at every start, copy it to `~/.punch/` and add this line to `~/.punch/init.rpn`:
 
 ```
-"math.punch" import
+"math.rpn" import
 ```
+
+## Astronomy library
+
+`astro.rpn` covers the Sun, the Moon, rise and set times, phases, seasons and coordinates. Load it like `math.rpn`, with `"astro.rpn" import`.
+
+Times are as returned by `now` or `>date`. Latitude and longitude are in degrees, north and east positive. Azimuth is measured from north through east.
+
+```
+today 48.77 2.67 sunrise time           # sunrise today near Paris
+now 48.77 2.67 moon-altaz               # Moon altitude and azimuth
+now moon-name                           # current phase
+now next-full datetime                  # next full Moon
+2027 0 season datetime                  # March equinox
+now sun-radec swap deg>hms println deg>dms println
+```
+
+Accuracy compared with PyEphem, for 2000 to 2044:
+
+| Result | Typical worst error |
+|---|---|
+| Sun position | 0.02° |
+| Moon position | 0.3° |
+| Sunrise and sunset (latitudes below 60°) | a few seconds against the same horizon model; real refraction adds about a minute |
+| New and full Moon | 25 minutes |
+| Equinoxes and solstices | 15 minutes |
+
+Where the Sun doesn't rise or set that day, `sunrise` and `sunset` report an `acos` error. Run `vars` to list every word with its stack effect.
 
 ## Words
 
@@ -134,7 +169,7 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 
 | Category | Words |
 |---|---|
-| Math | `+` `-` `*` `/` `mod` `pow` `sqrt` `sin` `cos` `tan` `asin` `acos` `atan` `atan2` `exp` `ln` `log` `log2` `pi` `e` |
+| Math | `+` `-` `*` `/` `mod` `pow` `sqrt` `sin` `cos` `tan` `asin` `acos` `atan` `atan2` `exp` `ln` `log` `log2` `pi` `e` `rnd` `rnd-int` |
 | Logic | `<` `<=` `>` `>=` `==` `!=` `and` `or` `not` `true` `false` |
 | Stack | `dup` `drop` `swap` `over` `rot` `pick` `depth` `clear` |
 | Data | `concat` `len` `get` `set` `append` `head` `tail` `range` `dict` `dget` `dset` `has` `keys` |
@@ -159,11 +194,11 @@ Everything lives in `~/.punch/`:
 
 | File | Contents |
 |---|---|
-| `init.punch` | Script run at every start |
+| `init.rpn` | Script run at every start |
 | `state.json` | Saved stack, variables and docstrings |
 | `history` | Command history |
 
-Use `init.punch` for definitions. Anything it leaves on the stack is added again at every start.
+Use `init.rpn` for definitions. An older `init.punch` is still read if there is no `init.rpn`. Anything it leaves on the stack is added again at every start.
 
 ## Limitations
 

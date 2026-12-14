@@ -1,0 +1,187 @@
+# astro.rpn - low-precision ephemerides for punch
+#
+# t        : time as returned by now / >date (seconds since 1970, UTC)
+# lat, lon : degrees, north and east positive
+# angles   : degrees; azimuth is measured from north through east
+
+# ---- helpers ----
+{ pi * 180 / sin }      'dsin sto    'dsin "( deg -- sin )" doc
+{ pi * 180 / cos }      'dcos sto    'dcos "( deg -- cos )" doc
+{ asin 180 * pi / }     'dasin sto   'dasin "( x -- deg )" doc
+{ acos 180 * pi / }     'dacos sto   'dacos "( x -- deg )" doc
+{ atan2 180 * pi / }    'datan2 sto  'datan2 "( y x -- deg )" doc
+{ 360 mod 360 + 360 mod } 'norm360 sto   'norm360 "( deg -- 0..360 )" doc
+{ 180 + norm360 180 - }   'norm180 sto   'norm180 "( deg -- -180..180 )" doc
+{ dup dup 1 mod - swap over < { 1 - } if } 'a.floor sto
+
+# ---- time scales ----
+{ 86400 / 2440587.5 + } 'jd sto        'jd "( t -- julian-date )" doc
+{ 2440587.5 - 86400 * } 'jd>time sto   'jd>time "( julian-date -- t )" doc
+{ jd 2451545 - }        'j2000 sto     'j2000 "( t -- days-since-J2000 )" doc
+{ j2000 360.98564736629 * 280.46061837 + norm360 } 'gmst sto
+'gmst "( t -- deg ) Greenwich mean sidereal time" doc
+{ swap gmst + norm360 } 'lst sto       'lst "( t lon -- deg ) local sidereal time" doc
+
+# ---- coordinates ----
+# ecliptic longitude and latitude to right ascension and declination
+{
+  'a.b sto 'a.l sto 'a.t sto
+  a.t j2000 -0.0000004 * 23.439 + 'a.e sto
+  a.e dcos a.b dcos * a.l dsin *  a.e dsin a.b dsin * -      # y
+  a.b dcos a.l dcos *                                        # y x
+  datan2 norm360
+  a.e dsin a.b dcos * a.l dsin *  a.e dcos a.b dsin * +  dasin
+  'a.b del 'a.l del 'a.t del 'a.e del
+} 'ecl>eq sto   'ecl>eq "( t ecl-lon ecl-lat -- ra dec )" doc
+
+{
+  'a.dec sto 'a.ra sto 'a.lon sto 'a.lat sto
+  a.lon lst a.ra - 'a.h sto
+  a.lat dsin a.dec dsin *  a.lat dcos a.dec dcos * a.h dcos *  +  dasin
+  0 a.dec dcos a.h dsin * -                                  # alt y
+  a.dec dsin a.lat dcos *  a.dec dcos a.h dcos * a.lat dsin *  -
+  datan2 norm360
+  'a.dec del 'a.ra del 'a.lon del 'a.lat del 'a.h del
+} 'altaz sto   'altaz "( t lat lon ra dec -- alt az )" doc
+
+# ---- Sun ----
+{ j2000 0.9856474 * 280.460 + norm360 } 'a.sun-mean sto
+{ j2000 0.9856003 * 357.528 + norm360 } 'a.sun-anom sto
+{
+  dup a.sun-anom 'a.g sto
+  a.sun-mean  a.g dsin 1.915 * +  a.g 2 * dsin 0.020 * +  norm360
+  'a.g del
+} 'sun-lon sto   'sun-lon "( t -- deg ) ecliptic longitude" doc
+{ dup sun-lon 0 ecl>eq } 'sun-radec sto   'sun-radec "( t -- ra dec )" doc
+{
+  a.sun-anom 'a.g sto
+  1.00014  a.g dcos 0.01671 * -  a.g 2 * dcos 0.00014 * -
+  'a.g del
+} 'sun-dist sto   'sun-dist "( t -- au )" doc
+{ dup a.sun-mean swap sun-radec drop - norm180 4 * } 'eqtime sto
+'eqtime "( t -- minutes ) sundial time minus mean time" doc
+{
+  'a.lon2 sto 'a.lat2 sto
+  dup a.lat2 a.lon2 3 pick sun-radec altaz
+  rot drop
+  'a.lon2 del 'a.lat2 del
+} 'sun-altaz sto   'sun-altaz "( t lat lon -- alt az )" doc
+
+# ---- sunrise and sunset ----
+# mean noon at longitude lon on the calendar date of t
+{ swap date >date 43200 + 86400 / a.floor 86400 * 43200 + swap 240 * - } 'a.noon sto
+{ dup eqtime 60 * - } 'a.transit sto
+# hour angle of the horizon crossing, in seconds of time (uses a.lat3)
+{
+  sun-radec swap drop 'a.d sto
+  -0.833 dsin  a.lat3 dsin a.d dsin *  -
+  a.lat3 dcos a.d dcos *  /  dacos 240 *
+  'a.d del
+} 'a.half-day sto
+# ( t lat lon sign -- t' )
+{
+  'a.sign sto 'a.lon3 sto 'a.lat3 sto
+  a.lon3 a.noon 'a.n sto
+  a.n a.transit
+  2 { dup a.half-day a.sign *  a.n 2 pick eqtime 60 * -  +  swap drop } times
+  0.5 + a.floor
+  'a.sign del 'a.lon3 del 'a.lat3 del 'a.n del
+} 'a.event sto
+{ -1 a.event } 'sunrise sto   'sunrise "( t lat lon -- t' )" doc
+{ 1 a.event }  'sunset sto    'sunset "( t lat lon -- t' )" doc
+{ swap drop a.noon a.transit 0.5 + a.floor } 'solar-noon sto
+'solar-noon "( t lat lon -- t' ) Sun crosses the meridian" doc
+{
+  'a.lon4 sto 'a.lat4 sto
+  dup a.lat4 a.lon4 sunset swap a.lat4 a.lon4 sunrise - 3600 /
+  'a.lon4 del 'a.lat4 del
+} 'daylength sto   'daylength "( t lat lon -- hours )" doc
+
+# ---- Moon ----
+{ j2000 36525 / } 'a.cent sto
+{
+  a.cent 'a.T sto
+  218.32 481267.881 a.T * +
+  477198.87 a.T * 135.0 +  dsin  6.29 * +
+  259.3 413335.36 a.T * -  dsin -1.27 * +
+  890534.22 a.T * 235.7 +  dsin  0.66 * +
+  954397.74 a.T * 269.9 +  dsin  0.21 * +
+  35999.05 a.T * 357.5 +   dsin -0.19 * +
+  966404.03 a.T * 186.5 +  dsin -0.11 * +
+  norm360
+  'a.T del
+} 'moon-lon sto   'moon-lon "( t -- deg ) ecliptic longitude" doc
+{
+  a.cent 'a.T sto
+  483202.02 a.T * 93.3 +   dsin  5.13 *
+  960400.89 a.T * 228.2 +  dsin  0.28 * +
+  6003.15 a.T * 318.3 +    dsin -0.28 * +
+  217.6 407332.21 a.T * -  dsin -0.17 * +
+  'a.T del
+} 'moon-lat sto   'moon-lat "( t -- deg ) ecliptic latitude" doc
+{
+  a.cent 'a.T sto
+  0.9508
+  477198.87 a.T * 135.0 +  dcos 0.0518 * +
+  259.3 413335.36 a.T * -  dcos 0.0095 * +
+  890534.22 a.T * 235.7 +  dcos 0.0078 * +
+  954397.74 a.T * 269.9 +  dcos 0.0028 * +
+  'a.T del
+} 'a.parallax sto
+{ a.parallax dsin 6378.14 swap / } 'moon-dist sto   'moon-dist "( t -- km )" doc
+{ dup dup moon-lon swap moon-lat ecl>eq } 'moon-radec sto   'moon-radec "( t -- ra dec )" doc
+{
+  'a.lon5 sto 'a.lat5 sto
+  dup a.lat5 a.lon5 3 pick moon-radec altaz    # t alt az
+  rot a.parallax                               # alt az par
+  rot dup dcos rot * -  swap                   # alt' az
+  'a.lon5 del 'a.lat5 del
+} 'moon-altaz sto   'moon-altaz "( t lat lon -- alt az ) as seen from the ground" doc
+
+# ---- Moon phases ----
+{ dup moon-lon swap sun-lon - norm360 } 'moon-phase sto
+'moon-phase "( t -- deg ) 0 new, 90 first quarter, 180 full" doc
+{ dup moon-phase dcos swap moon-lat dcos *  1 swap - 2 / } 'moon-illum sto
+'moon-illum "( t -- 0..1 ) lit fraction" doc
+{ moon-phase 360 / 29.530589 * } 'moon-age sto   'moon-age "( t -- days ) approximate" doc
+{
+  moon-phase 22.5 + 45 / a.floor 8 mod
+  [ "new moon" "waxing crescent" "first quarter" "waxing gibbous"
+    "full moon" "waning gibbous" "last quarter" "waning crescent" ]
+  swap get
+} 'moon-name sto   'moon-name "( t -- s )" doc
+# ( t target -- t' ) next time the phase angle equals target
+{
+  'a.p sto
+  a.p over moon-phase - norm360 'a.s sto
+  a.s 29.530589 * 360 / 86400 * +
+  5 { a.p over moon-phase - norm180 29.530589 * 360 / 86400 * + } times
+  0.5 + a.floor
+  'a.p del 'a.s del
+} 'a.next-phase sto
+{ 0 a.next-phase }   'next-new sto    'next-new "( t -- t' )" doc
+{ 180 a.next-phase } 'next-full sto   'next-full "( t -- t' )" doc
+
+# ---- equinoxes and solstices ----
+# ( year k -- t ) k: 0 March, 1 June, 2 September, 3 December
+{
+  'a.k sto
+  >str [ "-03-20" "-06-21" "-09-22" "-12-21" ] a.k get concat >date
+  5 { dup sun-lon a.k 90 * swap - norm180 0.9856474 / 86400 * + } times
+  0.5 + a.floor
+  'a.k del
+} 'season sto   'season "( year k -- t )" doc
+
+# ---- formatting ----
+{ "0" swap >str concat dup len -2 swap substr } 'a.pad sto
+{
+  3600 * 0.5 + a.floor 'a.v sto
+  a.v dup 3600 mod - 3600 / a.pad ":" concat
+  a.v 3600 mod dup 60 mod - 60 / a.pad concat ":" concat
+  a.v 60 mod a.pad concat
+  'a.v del
+} 'a.sexa sto
+{ dup 0 < { 0 swap - } if } 'a.abs sto
+{ norm360 15 / a.sexa } 'deg>hms sto   'deg>hms "( deg -- s ) as hours, for RA" doc
+{ dup 0 < { "-" } { "+" } ifelse swap a.abs a.sexa concat } 'deg>dms sto
+'deg>dms "( deg -- s ) signed degrees:minutes:seconds" doc
