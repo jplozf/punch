@@ -1,7 +1,7 @@
 X rnd
 X see
-* version
+X version
 X astro library
-* MIT license
-* "libray.rpn" forget
-* pwd / cd / dir / mkdir / rm / rmdir / edit / json write & read
+X MIT license
+X "libray.rpn" forget
+X pwd / cd / dir / mkdir / rm / rmdir / edit / json write & read

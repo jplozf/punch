@@ -7,21 +7,39 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"os"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/chzyer/readline"
 )
 
 const (
-	arrow      = "⯈"
-	fieldWidth = 22 // width of the top-of-stack field
-	maxField   = 40 // longer values are cut
+	arrow = "⯈"
 
-	colorGray  = "\033[37m"
-	colorGreen = "\033[32m"
-	colorRed   = "\033[31m"
-	colorReset = "\033[0m"
+	colorGray   = "\033[37m"
+	colorGreen  = "\033[32m"
+	colorYellow = "\033[33m"
+	colorRed    = "\033[31m"
+	colorReset  = "\033[0m"
 )
+
+// colorEnabled says whether output may use colors: only on a terminal, and
+// not when NO_COLOR is set. Tests replace it.
+var colorEnabled = func() bool {
+	return readline.IsTerminal(int(os.Stdout.Fd())) && os.Getenv("NO_COLOR") == ""
+}
+
+// yellowOutput runs f, which prints, and shows what it prints in yellow.
+func yellowOutput(f func() error) error {
+	if !colorEnabled() {
+		return f()
+	}
+	fmt.Print(colorYellow)
+	defer fmt.Print(colorReset)
+	return f()
+}
 
 func paint(color bool, code, s string) string {
 	if !color {
@@ -30,18 +48,39 @@ func paint(color bool, code, s string) string {
 	return code + s + colorReset
 }
 
-// formatTop renders the value shown in the prompt.
-func formatTop(v Value) string {
-	if v.Kind == KindNumber {
-		// Very large and very small numbers need an exponent to stay readable.
-		if a := math.Abs(v.Num); !math.IsInf(a, 0) && (a >= 1e15 || (a != 0 && a < 1e-6)) {
-			return fmt.Sprintf("%.6e", v.Num)
-		}
-		return fmt.Sprintf("%.6f", v.Num)
+const (
+	defaultFieldWidth = 30 // width of the top-of-stack field, always the same
+	minFieldWidth     = 12
+	maxFieldWidth     = 100
+
+	defaultDecimals = 6
+	maxDecimals     = 20
+)
+
+// formatNumber shows n with the given number of decimals; -1 means as many
+// as needed to be exact.
+func formatNumber(n float64, decimals int) string {
+	if decimals < 0 {
+		return showNumber(n)
 	}
-	s := flattenForHistory(v.String())
-	if utf8.RuneCountInString(s) > maxField {
-		s = string([]rune(s)[:maxField-1]) + "…"
+	// Very large and very small numbers need an exponent to stay readable.
+	if a := math.Abs(n); !math.IsInf(a, 0) && (a >= 1e15 || (a != 0 && a < 1e-6)) {
+		return fmt.Sprintf("%.*e", decimals, n)
+	}
+	return fmt.Sprintf("%.*f", decimals, n)
+}
+
+// formatTop renders the value shown in the prompt, cut with … if it does not
+// fit in width characters.
+func formatTop(v Value, decimals, width int) string {
+	var s string
+	if v.Kind == KindNumber {
+		s = formatNumber(v.Num, decimals)
+	} else {
+		s = flattenForHistory(v.String())
+	}
+	if utf8.RuneCountInString(s) > width {
+		s = string([]rune(s)[:width-1]) + "…"
 	}
 	return s
 }
@@ -50,17 +89,17 @@ func formatTop(v Value) string {
 func (vm *VM) prompt(color bool) string {
 	top := ""
 	if n := len(vm.Stack); n > 0 {
-		top = formatTop(vm.Stack[n-1])
+		top = formatTop(vm.Stack[n-1], vm.decimals, vm.fieldWidth)
 	}
-	return fmt.Sprintf("%s%s %s ",
+	return fmt.Sprintf("%s %s %s ",
 		paint(color, colorGray, fmt.Sprintf("[%05d]", len(vm.Stack))),
-		paint(color, colorGreen, fmt.Sprintf("%*s", fieldWidth, top)),
+		paint(color, colorGreen, fmt.Sprintf("%*s", vm.fieldWidth, top)),
 		arrow)
 }
 
 // continuationPrompt lines up with prompt while a block or string is open.
-func continuationPrompt() string {
-	return fmt.Sprintf("[.....]%*s %s ", fieldWidth, "", arrow)
+func continuationPrompt(width int) string {
+	return fmt.Sprintf("[.....] %*s %s ", width, "", arrow)
 }
 
 type unknownWordError string
@@ -73,10 +112,11 @@ var errorCodes = []struct {
 	fragments []string
 }{
 	{2, []string{"stack underflow"}},
-	{6, []string{"unclosed", "unexpected", "unterminated", "bad string"}},
+	{6, []string{"unclosed", "unexpected", "unterminated", "bad string", "bad JSON"}},
 	{8, []string{"limit"}},
-	{5, []string{"undefined variable", "not found", "cannot redefine", "cannot be a variable"}},
-	{3, []string{"expects", "requires", "must leave", "must return"}},
+	{5, []string{"undefined variable", "not found", "cannot redefine", "cannot be a variable", "ambiguous"}},
+	{7, []string{"no editor", "editor failed"}},
+	{3, []string{"expects", "requires", "must leave", "must return", "cannot store"}},
 	{4, []string{"by zero", "negative", "needs", "out of range", "must be", "is not a", "invalid", "empty", "after end"}},
 }
 

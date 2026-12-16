@@ -135,6 +135,9 @@ func (vm *VM) runNativeWord(name string, w nativeWord) error {
 	if err != nil {
 		return err
 	}
-	vm.Stack = append(vm.Stack[:first], res)
+	vm.Stack = vm.Stack[:first]
+	if res.Kind != nothing.Kind {
+		vm.Stack = append(vm.Stack, res)
+	}
 	return nil
 }

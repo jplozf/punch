@@ -192,7 +192,7 @@ func overridable(name string) bool {
 	_, isConst := constants[name]
 	_, isFunc := mathFuncs[name]
 	_, isNative := nativeWords[name]
-	return isConst || isFunc || isNative || name == "atan2"
+	return isConst || isFunc || isNative || name == "atan2" || name == "edit"
 }
 
 var builtinDocs = map[string]wordDoc{
@@ -269,22 +269,28 @@ var builtinDocs = map[string]wordDoc{
 	"reduce": {"Control", "( arr init {blk} -- acc )", "Fold array from init using ( acc item -- acc' )"},
 
 	// Variables, I/O & System
-	"see":     {"System", "( 'sym -- )", "Show a definition, indented and readable"},
-	"rcl":     {"System", "( 'sym -- val )", "Push a variable's value without executing it"},
-	".s":      {"Stack", "( -- )", "Print the whole stack"},
-	"undo":    {"System", "( -- )", "Revert the previous line (REPL only, on its own line)"},
-	"sto":     {"System", "( val 'sym -- )", "Store val in variable named sym"},
-	"del":     {"System", "( 'sym -- )", "Delete variable named sym and its docstring"},
-	"doc":     {"System", "( 'sym \"text\" -- )", "Attach a docstring to user variable sym"},
-	"vars":    {"System", "( -- )", "List all stored variables and definitions"},
-	"print":   {"System", "( val -- )", "Print value without trailing newline"},
-	"println": {"System", "( val -- )", "Print value followed by newline"},
-	"format":  {"System", "( a... tmpl -- str )", "Format %v placeholders in tmpl with stack items"},
-	"import":  {"System", "( path -- ... )", "Evaluate a script file from path"},
-	"help":    {"System", "( ['sym] -- )", "Show all docs, or details for 'sym / \"word\""},
-	"exit":    {"System", "( -- )", "Exit the REPL"},
-	"quit":    {"System", "( -- )", "Exit the REPL"},
-	"bye":     {"System", "( -- )", "Exit the REPL"},
+	"decimals":    {"System", "( n -- )", "Show n decimals in the prompt (-1 = exact, default 6)"},
+	"fieldwidth":  {"System", "( n -- )", "Width of the top-of-stack field in the prompt (12 to 100, default 30)"},
+	"fieldwidth?": {"System", "( -- n )", "Push the width of the top-of-stack field"},
+	"decimals?":   {"System", "( -- n )", "Push the number of decimals shown in the prompt"},
+	"imports":     {"System", "( -- )", "List the imported files and how many words each defined"},
+	"forget":      {"System", "( \"file\" -- )", "Remove all definitions made by an imported file"},
+	"see":         {"System", "( 'sym -- )", "Show a definition, indented and readable"},
+	"rcl":         {"System", "( 'sym -- val )", "Push a variable's value without executing it"},
+	".s":          {"Stack", "( -- )", "Print the whole stack"},
+	"undo":        {"System", "( -- )", "Revert the previous line (REPL only, on its own line)"},
+	"sto":         {"System", "( val 'sym -- )", "Store val in variable named sym"},
+	"del":         {"System", "( 'sym -- )", "Delete variable named sym and its docstring"},
+	"doc":         {"System", "( 'sym \"text\" -- )", "Attach a docstring to user variable sym"},
+	"vars":        {"System", "( -- )", "List all stored variables and definitions"},
+	"print":       {"System", "( val -- )", "Print value without trailing newline"},
+	"println":     {"System", "( val -- )", "Print value followed by newline"},
+	"format":      {"System", "( a... tmpl -- str )", "Format %v placeholders in tmpl with stack items"},
+	"import":      {"System", "( path -- ... )", "Evaluate a script file from path"},
+	"help":        {"System", "( ['sym] -- )", "Show all docs, or details for 'sym / \"word\""},
+	"exit":        {"System", "( -- )", "Exit the REPL"},
+	"quit":        {"System", "( -- )", "Exit the REPL"},
+	"bye":         {"System", "( -- )", "Exit the REPL"},
 }
 
 // persistedState represents the JSON schema written to ~/.punch/state.json.
@@ -292,6 +298,12 @@ type persistedState struct {
 	Stack []Value           `json:"stack"`
 	Env   map[string]Value  `json:"env"`
 	Docs  map[string]string `json:"docs,omitempty"`
+	// Sources maps a word to the imported file that defined it.
+	Sources map[string]string `json:"sources,omitempty"`
+	// Decimals is the number of decimals in the prompt; absent means the default.
+	Decimals *int `json:"decimals,omitempty"`
+	// FieldWidth is the width of the top-of-stack field in the prompt.
+	FieldWidth *int `json:"field_width,omitempty"`
 }
 
 // VM holds the stack, variable dictionary, user docstrings, and persistence paths.
@@ -299,6 +311,10 @@ type VM struct {
 	Stack       []Value
 	Env         map[string]Value
 	Docs        map[string]string
+	Sources     map[string]string // word -> absolute path of the file that imported it
+	source      string            // file being imported right now, if any
+	decimals    int               // decimals shown in the prompt, -1 for exact
+	fieldWidth  int               // width of the top-of-stack field in the prompt
 	StateDir    string
 	StateFile   string
 	InitFile    string
@@ -316,6 +332,9 @@ type snapshot struct {
 	stack []Value
 	env   map[string]Value
 	docs  map[string]string
+	src   map[string]string
+	dec   int
+	width int
 }
 
 // Values are never mutated in place, so shallow copies are enough.
@@ -324,6 +343,12 @@ func (vm *VM) snapshot() snapshot {
 		stack: append([]Value{}, vm.Stack...),
 		env:   make(map[string]Value, len(vm.Env)),
 		docs:  make(map[string]string, len(vm.Docs)),
+		src:   make(map[string]string, len(vm.Sources)),
+		dec:   vm.decimals,
+		width: vm.fieldWidth,
+	}
+	for k, v := range vm.Sources {
+		s.src[k] = v
 	}
 	for k, v := range vm.Env {
 		s.env[k] = v
@@ -335,7 +360,7 @@ func (vm *VM) snapshot() snapshot {
 }
 
 func (vm *VM) restore(s snapshot) {
-	vm.Stack, vm.Env, vm.Docs = s.stack, s.env, s.docs
+	vm.Stack, vm.Env, vm.Docs, vm.Sources, vm.decimals, vm.fieldWidth = s.stack, s.env, s.docs, s.src, s.dec, s.width
 }
 
 // Run evaluates code atomically: on error the stack and variables are rolled back.
@@ -377,6 +402,9 @@ func NewVM(persist bool) (*VM, error) {
 		Stack:       make([]Value, 0),
 		Env:         make(map[string]Value),
 		Docs:        make(map[string]string),
+		Sources:     make(map[string]string),
+		decimals:    defaultDecimals,
+		fieldWidth:  defaultFieldWidth,
 		StateDir:    dir,
 		StateFile:   filepath.Join(dir, "state.json"),
 		InitFile:    filepath.Join(dir, "init.rpn"),
@@ -1135,15 +1163,15 @@ func (vm *VM) execToken(tok string) error {
 		if pathVal.Kind != KindString {
 			return fmt.Errorf("import expects a file path string")
 		}
-		path := pathVal.Str
-		if !filepath.IsAbs(path) && vm.baseDir != "" {
-			// Prefer a file next to the importer; otherwise use the working directory.
-			local := filepath.Join(vm.baseDir, path)
-			if _, err := os.Stat(local); err == nil {
-				path = local
-			}
+		path := vm.resolveImport(pathVal.Str)
+		prevSource := vm.source
+		vm.source = path
+		if abs, err := filepath.Abs(path); err == nil {
+			vm.source = abs
 		}
-		if err := vm.EvalFile(path); err != nil {
+		err = vm.EvalFile(path)
+		vm.source = prevSource
+		if err != nil {
 			if errors.Is(err, errExit) || errors.Is(err, errInterrupted) || errors.Is(err, errDepth) {
 				return err
 			}
@@ -1383,6 +1411,11 @@ func (vm *VM) execToken(tok string) error {
 			return fmt.Errorf("%q reads as a number and cannot be a variable name", sym.Str)
 		}
 		vm.Env[sym.Str] = val
+		if vm.source != "" {
+			vm.Sources[sym.Str] = vm.source
+		} else {
+			delete(vm.Sources, sym.Str) // now defined by hand
+		}
 		return nil
 	case "rcl":
 		sym, err := vm.Pop()
@@ -1399,9 +1432,11 @@ func (vm *VM) execToken(tok string) error {
 		vm.Push(val)
 		return nil
 	case ".s":
-		fmt.Println(vm.FormatStack())
 		vm.midLine = false
-		return nil
+		return yellowOutput(func() error {
+			fmt.Println(vm.FormatStack())
+			return nil
+		})
 	case "exit", "quit", "bye":
 		return errExit
 	case "undo":
@@ -1416,6 +1451,7 @@ func (vm *VM) execToken(tok string) error {
 		}
 		delete(vm.Env, sym.Str)
 		delete(vm.Docs, sym.Str)
+		delete(vm.Sources, sym.Str)
 		return nil
 	case "doc":
 		descVal, err := vm.Pop()
@@ -1542,14 +1578,67 @@ func (vm *VM) execToken(tok string) error {
 			names = append(names, k)
 		}
 		sort.Strings(names)
-		for _, k := range names {
-			v := vm.Env[k]
-			if desc, ok := vm.Docs[k]; ok && desc != "" {
-				fmt.Printf("  %s = %s  # %s\n", k, v.String(), desc)
-			} else {
-				fmt.Printf("  %s = %s\n", k, v.String())
+		return yellowOutput(func() error {
+			for _, k := range names {
+				v := vm.Env[k]
+				if desc, ok := vm.Docs[k]; ok && desc != "" {
+					fmt.Printf("  %s = %s  # %s\n", k, v.String(), desc)
+				} else {
+					fmt.Printf("  %s = %s\n", k, v.String())
+				}
 			}
+			return nil
+		})
+	case "decimals":
+		n, err := vm.Pop()
+		if err != nil {
+			return err
 		}
+		if n.Kind != KindNumber || n.Num != math.Trunc(n.Num) || n.Num < -1 || n.Num > maxDecimals {
+			return fmt.Errorf("decimals expects a whole number from -1 to %d", maxDecimals)
+		}
+		vm.decimals = int(n.Num)
+		return nil
+	case "fieldwidth":
+		n, err := vm.Pop()
+		if err != nil {
+			return err
+		}
+		if n.Kind != KindNumber || n.Num != math.Trunc(n.Num) || n.Num < minFieldWidth || n.Num > maxFieldWidth {
+			return fmt.Errorf("fieldwidth expects a whole number from %d to %d", minFieldWidth, maxFieldWidth)
+		}
+		vm.fieldWidth = int(n.Num)
+		return nil
+	case "fieldwidth?":
+		vm.Push(num(vm.fieldWidth))
+		return nil
+	case "decimals?":
+		vm.Push(num(vm.decimals))
+		return nil
+	case "imports":
+		vm.midLine = false
+		return yellowOutput(func() error {
+			vm.Imports()
+			return nil
+		})
+	case "forget":
+		pathVal, err := vm.Pop()
+		if err != nil {
+			return err
+		}
+		if pathVal.Kind != KindString {
+			return fmt.Errorf("forget expects a file path string")
+		}
+		file, count, err := vm.Forget(pathVal.Str)
+		if err != nil {
+			return err
+		}
+		vm.midLine = false
+		plural := "s"
+		if count == 1 {
+			plural = ""
+		}
+		fmt.Printf("Forgot %d definition%s from %s\n", count, plural, file)
 		return nil
 	case "see":
 		sym, err := vm.Pop()
@@ -1560,10 +1649,12 @@ func (vm *VM) execToken(tok string) error {
 			return fmt.Errorf("see expects a 'symbol")
 		}
 		vm.midLine = false
-		return vm.See(sym.Str)
+		return yellowOutput(func() error { return vm.See(sym.Str) })
 	case "help":
-		vm.PrintHelp()
-		return nil
+		return yellowOutput(func() error {
+			vm.PrintHelp()
+			return nil
+		})
 	}
 
 	// 8. User-defined variable lookup
@@ -1585,6 +1676,16 @@ func (vm *VM) execToken(tok string) error {
 	}
 	if tok == "atan2" {
 		return vm.binaryNumOp(math.Atan2)
+	}
+	if tok == "edit" {
+		path, err := vm.Pop()
+		if err != nil {
+			return err
+		}
+		if path.Kind != KindString {
+			return fmt.Errorf("edit expects a file name string")
+		}
+		return vm.Edit(path.Str)
 	}
 	if w, ok := nativeWords[tok]; ok {
 		return vm.runNativeWord(tok, w)
@@ -1759,6 +1860,14 @@ func (vm *VM) SaveState() error {
 		Stack: vm.Stack,
 		Env:   vm.Env,
 		Docs:  vm.Docs,
+
+		Sources: vm.Sources,
+	}
+	if vm.decimals != defaultDecimals {
+		state.Decimals = &vm.decimals
+	}
+	if vm.fieldWidth != defaultFieldWidth {
+		state.FieldWidth = &vm.fieldWidth
 	}
 	data, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
@@ -1806,6 +1915,15 @@ func (vm *VM) LoadState() error {
 	if state.Docs != nil {
 		vm.Docs = state.Docs
 	}
+	if state.Sources != nil {
+		vm.Sources = state.Sources
+	}
+	if d := state.Decimals; d != nil && *d >= -1 && *d <= maxDecimals {
+		vm.decimals = *d
+	}
+	if w := state.FieldWidth; w != nil && *w >= minFieldWidth && *w <= maxFieldWidth {
+		vm.fieldWidth = *w
+	}
 	return nil
 }
 
@@ -1825,7 +1943,7 @@ func (vm *VM) FormatStack() string {
 }
 
 func runREPL(vm *VM) {
-	color := readline.IsTerminal(int(os.Stdout.Fd())) && os.Getenv("NO_COLOR") == ""
+	color := colorEnabled()
 
 	rl, err := readline.NewEx(&readline.Config{
 		Prompt:                 vm.prompt(color),
@@ -1865,7 +1983,7 @@ func runREPL(vm *VM) {
 		if buf.Len() == 0 {
 			rl.SetPrompt(vm.prompt(color))
 		} else {
-			rl.SetPrompt(continuationPrompt())
+			rl.SetPrompt(continuationPrompt(vm.fieldWidth))
 		}
 
 		line, err := rl.Readline()

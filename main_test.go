@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -29,12 +30,13 @@ func inline(vm *VM) string {
 
 func TestPrompt(t *testing.T) {
 	vm := newTestVM(t)
+	vm.fieldWidth = 22 // the layout of the original sample
 	for _, step := range []struct{ in, want string }{
-		{``, "[00000]                       ⯈ "},
-		{`1.25`, "[00001]              1.250000 ⯈ "},
-		{`355`, "[00002]            355.000000 ⯈ "},
-		{`113 /`, "[00002]              3.141593 ⯈ "},
-		{`"hi"`, `[00003]                  "hi" ⯈ `},
+		{``, "[00000]                        ⯈ "},
+		{`1.25`, "[00001]               1.250000 ⯈ "},
+		{`355`, "[00002]             355.000000 ⯈ "},
+		{`113 /`, "[00002]               3.141593 ⯈ "},
+		{`"hi"`, `[00003]                   "hi" ⯈ `},
 	} {
 		if err := vm.Run(step.in); err != nil {
 			t.Fatal(err)
@@ -156,5 +158,111 @@ func TestFlattenForHistory(t *testing.T) {
 	got := flattenForHistory("{ 1 # one\n \"a    #b\" }")
 	if want := "{ 1   \"a    #b\" }"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestDecimals(t *testing.T) {
+	vm := newTestVM(t)
+	if err := vm.Run(`decimals?`); err != nil || vm.Stack[0].Num != 6 {
+		t.Fatal(err, inline(vm))
+	}
+	want := func(top string) string { return fmt.Sprintf("[00001] %*s ⯈ ", vm.fieldWidth, top) }
+	for _, step := range []struct{ in, top string }{
+		{`2 decimals`, "6.00"},
+		{`0 decimals`, "6"},
+		{`-1 decimals clear pi`, "3.141592653589793"},
+		{`10 decimals`, "3.1415926536"},
+		{`6 decimals clear 1e20`, "1.000000e+20"},
+		{`clear 1e-9`, "1.000000e-09"},
+		{`3 decimals clear 2 3 /`, "0.667"},
+	} {
+		if err := vm.Run(step.in); err != nil {
+			t.Fatal(step.in, err)
+		}
+		if got := vm.prompt(false); got != want(step.top) {
+			t.Errorf("%s: got %q, want %q", step.in, got, want(step.top))
+		}
+	}
+
+	// Bad values change nothing, even inside a line that fails later.
+	for _, bad := range []string{`21 decimals`, `-2 decimals`, `1.5 decimals`, `"x" decimals`, `5 decimals 1 0 /`} {
+		if vm.Run(bad) == nil {
+			t.Errorf("%s: expected an error", bad)
+		}
+	}
+	if vm.decimals != 3 {
+		t.Errorf("a failed line changed the setting to %d", vm.decimals)
+	}
+
+	// The setting is saved with the session.
+	if err := vm.SaveState(); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := NewVM(true)
+	if again.decimals != 3 {
+		t.Errorf("decimals after restart = %d, want 3", again.decimals)
+	}
+}
+
+func TestFixedField(t *testing.T) {
+	vm := newTestVM(t)
+	arrowColumn := func() int {
+		p := []rune(vm.prompt(false))
+		return len(p) - 2 // the arrow is followed by one space
+	}
+	if err := vm.Run(`1`); err != nil {
+		t.Fatal(err)
+	}
+	column := arrowColumn()
+	for _, in := range []string{
+		`clear`, `42`, `-1 decimals clear 1 3 /`, `clear "a string that is far too long to fit in the field"`,
+		`clear [ "main.go" "go.mod" "go.sum" "README.md" "display.go" ]`, `{:} "k" 1 dset`, `{ dup dup dup dup dup dup * * * * * }`,
+		`6 decimals clear 12345678.5`, `clear 1e300`,
+	} {
+		if err := vm.Run(in); err != nil {
+			t.Fatal(in, err)
+		}
+		if got := arrowColumn(); got != column {
+			t.Errorf("%s: the arrow moved to column %d, want %d: %q", in, got, column, vm.prompt(false))
+		}
+	}
+	// A value that does not fit is cut with an ellipsis; one that fits is intact.
+	_ = vm.Run(`clear "a string that is far too long to fit in the field"`)
+	if got := vm.prompt(false); !strings.Contains(got, `"a string that is far too lon…`) {
+		t.Errorf("long string: %q", got)
+	}
+	_ = vm.Run(`clear "short"`)
+	if got := vm.prompt(false); !strings.Contains(got, `"short" ⯈`) {
+		t.Errorf("short string: %q", got)
+	}
+	if got := continuationPrompt(vm.fieldWidth); len([]rune(got)) != len([]rune(vm.prompt(false))) {
+		t.Errorf("continuation prompt is not aligned: %q", got)
+	}
+}
+
+func TestFieldWidthSetting(t *testing.T) {
+	vm := newTestVM(t)
+	if err := vm.Run(`fieldwidth?`); err != nil || vm.Stack[0].Num != defaultFieldWidth {
+		t.Fatal(err, inline(vm))
+	}
+	if err := vm.Run(`clear 40 fieldwidth "x"`); err != nil {
+		t.Fatal(err)
+	}
+	if got := vm.prompt(false); got != fmt.Sprintf("[00001] %40s ⯈ ", `"x"`) {
+		t.Errorf("got %q", got)
+	}
+	for _, bad := range []string{`11 fieldwidth`, `101 fieldwidth`, `20.5 fieldwidth`, `"x" fieldwidth`, `50 fieldwidth 1 0 /`} {
+		if vm.Run(bad) == nil {
+			t.Errorf("%s: expected an error", bad)
+		}
+	}
+	if vm.fieldWidth != 40 {
+		t.Errorf("a failed line changed the width to %d", vm.fieldWidth)
+	}
+	if err := vm.SaveState(); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := NewVM(true); again.fieldWidth != 40 {
+		t.Errorf("width after restart = %d, want 40", again.fieldWidth)
 	}
 }

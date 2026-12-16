@@ -3,8 +3,8 @@
 A small RPN (Reverse Polish Notation) REPL and scripting language written in Go.
 
 ```
-[00000]                       ⯈ 2 3 + 4 *
-[00001]             20.000000 ⯈
+[00000]                                ⯈ 2 3 + 4 *
+[00001]                      20.000000 ⯈
 ```
 
 ## Features
@@ -45,16 +45,18 @@ Running scripts without `-i` neither loads nor saves the session.
 Values are pushed on the stack, and words consume them. The prompt shows the stack depth, the top value and your input:
 
 ```
-[00000]                       ⯈ 1.25
-[00001]              1.250000 ⯈ 355
-[00002]            355.000000 ⯈ 113
-[00003]            113.000000 ⯈ /
-[00002]              3.141593 ⯈ dummy
+[00000]                                ⯈ 1.25
+[00001]                       1.250000 ⯈ 355
+[00002]                     355.000000 ⯈ 113
+[00003]                     113.000000 ⯈ /
+[00002]                       3.141593 ⯈ dummy
 [E0001] Unrecognized command
-[00002]              3.141593 ⯈
+[00002]                       3.141593 ⯈
 ```
 
-Use `.s` to list the whole stack. Set `NO_COLOR` to turn colors off.
+Numbers in the prompt have 6 decimals. `3 decimals` changes that to 3, `0 decimals` rounds to whole numbers, and `-1 decimals` shows as many as the number needs. `decimals?` pushes the current setting. The choice is saved with your session. It only affects the prompt: `print`, `.s` and `show` always give the exact value.
+
+The top value is shown in a field of fixed width (30 characters), so the input always starts at the same column. A value that does not fit is cut and ends with `…`. `n fieldwidth` changes the width (12 to 100), and `fieldwidth?` pushes it; the choice is saved with your session. `show` prints the top value in full, wrapped to the terminal width, and leaves it on the stack. Use `.s` to list the whole stack. The output of `help`, `see`, `show`, `.s`, `vars`, `imports` and `dir` is shown in yellow. Colors are used on a terminal only; set `NO_COLOR` to turn them off.
 
 | Code | Error |
 |---|---|
@@ -106,6 +108,33 @@ pi 2 *                                  # 6.283185307179586
 
 `concat`, `len` and `format` work on strings too. Positions start at 0 and count characters; in `substr`, negative positions count from the end.
 
+## Files and JSON
+
+```
+pwd                                     # "/home/me/work"
+"~/projects" cd                         # ~ is your home directory
+dir                                     # list the current directory
+"." ls                                  # [ "main.go" "src/" ]
+"build/tmp" mkdir                       # creates missing parents too
+"build/tmp/old.txt" rm                  # deletes a file
+"build/tmp" rmdir                       # deletes an empty directory
+"notes.rpn" edit                        # opens $VISUAL or $EDITOR
+```
+
+`rm` only deletes files and `rmdir` only empty directories, so nothing is ever deleted recursively. `edit` falls back to `nano` and then `vi` if neither variable is set. Relative paths are relative to the current directory, which `cd` changes for this session only.
+
+JSON files hold punch values directly:
+
+```
+{:} "name" "punch" dset "tags" [ "rpn" "go" ] dset
+"config.json" write-json
+"config.json" read-json "name" dget     # "punch"
+"[1, 2.5, \"a\"]" json>                 # [ 1 2.5 "a" ]
+[ 1 2 ] >json                           # "[1,2]"
+```
+
+Numbers, strings, booleans, arrays and dictionaries map to their JSON counterparts. JSON `null`, blocks and `NaN` or `Inf` can't be stored. These words are available to scripts and imported libraries too, so only import files you trust.
+
 ## Date and time
 
 A time is a number: seconds since 1970-01-01 UTC, so `+` and `-` work on it. Calendar words use your local time zone.
@@ -144,7 +173,26 @@ rnd                                     # 0 <= x < 1
 
 `see` lays out long definitions in an indented, readable form, which you can paste back. Comments in a source file are not kept in a definition, so `see` can't show them.
 
-Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the random, string and time words: your definition takes priority.
+Words defined by a file loaded with `import` are remembered, even between sessions, so you can drop a whole library at once:
+
+```
+"math.rpn" import
+"math.rpn" forget                       # removes every word math.rpn defined
+imports                                 # list the imported files
+```
+
+`imports` shows each file with the number of words it still defines:
+
+```
+    25  ~/.punch/math.rpn
+    50  ~/.punch/astro.rpn
+```
+
+A file whose words have all been forgotten or redefined no longer appears.
+
+A word you redefine or `del` by hand is no longer tied to its file, so `forget` leaves your version alone. `undo` brings forgotten words back. If two imported files share a name, give enough of the path to tell them apart.
+
+Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the random, string, time and file words: your definition takes priority.
 
 ## Math library
 
@@ -191,12 +239,13 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 |---|---|
 | Math | `+` `-` `*` `/` `mod` `pow` `sqrt` `sin` `cos` `tan` `asin` `acos` `atan` `atan2` `exp` `ln` `log` `log2` `pi` `e` `rnd` `rnd-int` |
 | Logic | `<` `<=` `>` `>=` `==` `!=` `and` `or` `not` `true` `false` |
-| Stack | `.s` `dup` `drop` `swap` `over` `rot` `pick` `depth` `clear` |
+| Stack | `.s` `show` `dup` `drop` `swap` `over` `rot` `pick` `depth` `clear` |
 | Data | `concat` `len` `get` `set` `append` `head` `tail` `range` `dict` `dget` `dset` `has` `keys` |
 | Strings | `upper` `lower` `trim` `reverse` `split` `join` `replace` `contains` `starts` `ends` `find` `substr` `repeat` `>str` `>num` |
 | Time | `now` `today` `year` `month` `day` `hour` `minute` `second` `weekday` `date` `time` `datetime` `>date` `add-days` `days-between` |
+| Files | `pwd` `cd` `dir` `ls` `mkdir` `rm` `rmdir` `edit` `write-json` `read-json` `>json` `json>` |
 | Control | `exec` `if` `ifelse` `times` `while` `each` `map` `filter` `reduce` |
-| System | `sto` `rcl` `see` `del` `doc` `vars` `print` `println` `format` `import` `help` `undo` `version` `exit` `quit` `bye` |
+| System | `sto` `rcl` `see` `del` `imports` `forget` `doc` `vars` `print` `println` `format` `import` `help` `undo` `decimals` `decimals?` `fieldwidth` `fieldwidth?` `version` `exit` `quit` `bye` |
 
 Angles are in radians. To convert from degrees: `pi * 180 /`. `log` is base 10.
 

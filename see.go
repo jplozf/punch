@@ -82,14 +82,16 @@ func layout(tokens []string, indent int) []string {
 	return lines
 }
 
-// wrap fills lines with tokens up to the line width.
-func wrap(tokens []string, indent int) []string {
+func wrap(tokens []string, indent int) []string { return wrapWidth(tokens, indent, seeWidth) }
+
+// wrapWidth fills lines with tokens up to the given line width.
+func wrapWidth(tokens []string, indent, width int) []string {
 	pad := strings.Repeat(" ", indent)
 	var lines []string
 	cur := ""
 	for _, tok := range tokens {
 		tok = flat(tok)
-		if cur != "" && indent+len(cur)+1+len(tok) > seeWidth {
+		if cur != "" && indent+len(cur)+1+len(tok) > width {
 			lines = append(lines, pad+cur)
 			cur = ""
 		}
