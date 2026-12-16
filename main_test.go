@@ -4,6 +4,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -26,14 +27,42 @@ func inline(vm *VM) string {
 	return s + "]"
 }
 
-func TestFormatStack(t *testing.T) {
+func TestPrompt(t *testing.T) {
 	vm := newTestVM(t)
-	if got := vm.FormatStack(); got != "(empty stack)" {
-		t.Fatal(got)
+	for _, step := range []struct{ in, want string }{
+		{``, "[00000]                       ⯈ "},
+		{`1.25`, "[00001]              1.250000 ⯈ "},
+		{`355`, "[00002]            355.000000 ⯈ "},
+		{`113 /`, "[00002]              3.141593 ⯈ "},
+		{`"hi"`, `[00003]                  "hi" ⯈ `},
+	} {
+		if err := vm.Run(step.in); err != nil {
+			t.Fatal(err)
+		}
+		if got := vm.prompt(false); got != step.want {
+			t.Errorf("%q: got %q, want %q", step.in, got, step.want)
+		}
 	}
-	_ = vm.Run(`1 2 3 4 "five"`)
-	if got, want := vm.FormatStack(), "   ... 2 more\n2: 3\n1: 4\n0: \"five\""; got != want {
-		t.Fatalf("got %q, want %q", got, want)
+}
+
+func TestErrorLine(t *testing.T) {
+	for in, want := range map[string]string{
+		`dummy`:            "[E0001] Unrecognized command",
+		`{ dummy } exec`:   "[E0001] Unrecognized command",
+		`+`:                "[E0002] Stack underflow",
+		`"a" 1 +`:          "[E0003] ",
+		`1 0 /`:            "[E0004] Division by zero",
+		`'x rcl`:           "[E0005] ",
+		`]`:                "[E0006] ",
+		`"no-file" import`: "[E0007] ",
+		`{ f } 'f sto f`:   "[E0008] ",
+	} {
+		err := newTestVM(t).Run(in)
+		if err == nil {
+			t.Error(in, "expected an error")
+		} else if got := errorLine(err, in, false); !strings.HasPrefix(got, want) {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -50,6 +79,7 @@ func TestRun(t *testing.T) {
 		{`"héllo" 1 -1 substr reverse`, `stack: [ "llé" ]`},
 		{`"ab" 3 repeat "ab" "a" "x" replace`, `stack: [ "ababab" "xb" ]`},
 		{`"42" >num 1 + >str`, `stack: [ "43" ]`},
+		{`version`, `stack: [ "` + version() + `" ]`},
 		{`pi`, `stack: [ 3.141592653589793 ]`},
 		{`3 'pi sto pi`, `stack: [ 3 ]`},
 		{`[ 1 2 3 ] 0 { + } reduce`, `stack: [ 6 ]`},

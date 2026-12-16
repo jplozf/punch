@@ -29,9 +29,17 @@ var (
 	commitHash  = "dev"
 )
 
-// version returns "N.n-abcdef": major version, commit count, short commit hash.
+// version returns "vN.n-abcdef": major version, commit count, short commit hash.
 func version() string {
-	return fmt.Sprintf("%d.%s-%s", majorVersion, commitCount, commitHash)
+	return fmt.Sprintf("v%d.%s-%s", majorVersion, commitCount, commitHash)
+}
+
+func init() {
+	register("System", map[string]nativeWord{
+		"version": {"( -- s )", "Push the version string, such as v0.42-1a2b3c", "", func([]Value) (Value, error) {
+			return str(version()), nil
+		}},
+	})
 }
 
 // ValueKind identifies the dynamic type on the stack.
@@ -261,7 +269,9 @@ var builtinDocs = map[string]wordDoc{
 	"reduce": {"Control", "( arr init {blk} -- acc )", "Fold array from init using ( acc item -- acc' )"},
 
 	// Variables, I/O & System
+	"see":     {"System", "( 'sym -- )", "Show a definition, indented and readable"},
 	"rcl":     {"System", "( 'sym -- val )", "Push a variable's value without executing it"},
+	".s":      {"Stack", "( -- )", "Print the whole stack"},
 	"undo":    {"System", "( -- )", "Revert the previous line (REPL only, on its own line)"},
 	"sto":     {"System", "( val 'sym -- )", "Store val in variable named sym"},
 	"del":     {"System", "( 'sym -- )", "Delete variable named sym and its docstring"},
@@ -1388,6 +1398,10 @@ func (vm *VM) execToken(tok string) error {
 		}
 		vm.Push(val)
 		return nil
+	case ".s":
+		fmt.Println(vm.FormatStack())
+		vm.midLine = false
+		return nil
 	case "exit", "quit", "bye":
 		return errExit
 	case "undo":
@@ -1537,6 +1551,16 @@ func (vm *VM) execToken(tok string) error {
 			}
 		}
 		return nil
+	case "see":
+		sym, err := vm.Pop()
+		if err != nil {
+			return err
+		}
+		if sym.Kind != KindSymbol && sym.Kind != KindString {
+			return fmt.Errorf("see expects a 'symbol")
+		}
+		vm.midLine = false
+		return vm.See(sym.Str)
 	case "help":
 		vm.PrintHelp()
 		return nil
@@ -1570,7 +1594,7 @@ func (vm *VM) execToken(tok string) error {
 		return nil
 	}
 
-	return fmt.Errorf("unknown word: %s", tok)
+	return unknownWordError(tok)
 }
 
 // checkTop fails if the number on top of the stack is invalid for an operation.
@@ -1785,35 +1809,26 @@ func (vm *VM) LoadState() error {
 	return nil
 }
 
-// stackLines is how many items FormatStack shows.
-const stackLines = 3
-
-// FormatStack lists the top items one per line, the top of the stack last.
+// FormatStack lists the whole stack, one item per line, the top last.
 // The labels match the argument of pick (0 = top).
 func (vm *VM) FormatStack() string {
 	n := len(vm.Stack)
 	if n == 0 {
 		return "(empty stack)"
 	}
-	var lines []string
-	if hidden := n - stackLines; hidden > 0 {
-		lines = append(lines, fmt.Sprintf("   ... %d more", hidden))
-	}
-	for i := max(0, n-stackLines); i < n; i++ {
+	lines := make([]string, n)
+	for i, v := range vm.Stack {
 		// A nested block typed over several lines must still fit on one.
-		lines = append(lines, fmt.Sprintf("%d: %s", n-1-i, flattenForHistory(vm.Stack[i].String())))
+		lines[i] = fmt.Sprintf("%d: %s", n-1-i, flattenForHistory(v.String()))
 	}
 	return strings.Join(lines, "\n")
 }
 
 func runREPL(vm *VM) {
-	const (
-		primaryPrompt      = "punch> "
-		continuationPrompt = "...    "
-	)
+	color := readline.IsTerminal(int(os.Stdout.Fd())) && os.Getenv("NO_COLOR") == ""
 
 	rl, err := readline.NewEx(&readline.Config{
-		Prompt:                 primaryPrompt,
+		Prompt:                 vm.prompt(color),
 		HistoryFile:            vm.HistoryFile,
 		HistoryLimit:           1000,
 		AutoComplete:           &punchCompleter{vm: vm},
@@ -1848,10 +1863,9 @@ func runREPL(vm *VM) {
 			vm.midLine = false
 		}
 		if buf.Len() == 0 {
-			fmt.Println(vm.FormatStack())
-			rl.SetPrompt(primaryPrompt)
+			rl.SetPrompt(vm.prompt(color))
 		} else {
-			rl.SetPrompt(continuationPrompt)
+			rl.SetPrompt(continuationPrompt())
 		}
 
 		line, err := rl.Readline()
@@ -1908,7 +1922,7 @@ func runREPL(vm *VM) {
 		}
 		exiting := errors.Is(err, errExit)
 		if err != nil && !exiting {
-			fmt.Printf("error: %v\n", err)
+			fmt.Println(errorLine(err, fullInput, color))
 		}
 		if err := vm.SaveState(); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: failed to save state: %v\n", err)

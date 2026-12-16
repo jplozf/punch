@@ -3,8 +3,8 @@
 A small RPN (Reverse Polish Notation) REPL and scripting language written in Go.
 
 ```
-punch> 2 3 + 4 *
-0: 20
+[00000]                       ⯈ 2 3 + 4 *
+[00001]             20.000000 ⯈
 ```
 
 ## Features
@@ -26,7 +26,7 @@ make install  # installs into your Go bin directory
 make test     # runs the tests
 ```
 
-The version has the form `N.n-abcdef`: major version, number of git commits and short commit hash. A plain `go build` reports `0.0-dev`.
+The version has the form `vN.n-abcdef`: major version, number of git commits and short commit hash. A plain `go build` reports `v0.0-dev`. Inside punch, the `version` word pushes it on the stack as a string.
 
 ## Usage
 
@@ -42,17 +42,34 @@ Running scripts without `-i` neither loads nor saves the session.
 
 ## The stack
 
-Values are pushed on the stack, and words consume them. The top three items are shown after each line, with the top at the bottom:
+Values are pushed on the stack, and words consume them. The prompt shows the stack depth, the top value and your input:
 
 ```
-punch> 1 2 3 4 5
-   ... 2 more
-2: 3
-1: 4
-0: 5
+[00000]                       ⯈ 1.25
+[00001]              1.250000 ⯈ 355
+[00002]            355.000000 ⯈ 113
+[00003]            113.000000 ⯈ /
+[00002]              3.141593 ⯈ dummy
+[E0001] Unrecognized command
+[00002]              3.141593 ⯈
 ```
 
-A line stays open (`...` prompt) until its quotes, `{ }` and `[ ]` are balanced. `#` starts a comment.
+Use `.s` to list the whole stack. Set `NO_COLOR` to turn colors off.
+
+| Code | Error |
+|---|---|
+| E0001 | Unrecognized command |
+| E0002 | Stack underflow |
+| E0003 | Wrong type of argument |
+| E0004 | Bad value, such as division by zero |
+| E0005 | Unknown or reserved name |
+| E0006 | Syntax |
+| E0007 | File |
+| E0008 | Limit exceeded |
+| E0009 | Interrupted |
+| E0099 | Other |
+
+A line stays open (`[.....]` prompt) until its quotes, `{ }` and `[ ]` are balanced. `#` starts a comment.
 
 ## Examples
 
@@ -120,9 +137,12 @@ rnd                                     # 0 <= x < 1
 'square "Square a number" doc
 7 square                                # 49
 'square rcl                             # { dup * }
+'square see                             # show the definition, indented
 'square help                            # show its documentation
 'square del                             # remove it
 ```
+
+`see` lays out long definitions in an indented, readable form, which you can paste back. Comments in a source file are not kept in a definition, so `see` can't show them.
 
 Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the random, string and time words: your definition takes priority.
 
@@ -171,12 +191,12 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 |---|---|
 | Math | `+` `-` `*` `/` `mod` `pow` `sqrt` `sin` `cos` `tan` `asin` `acos` `atan` `atan2` `exp` `ln` `log` `log2` `pi` `e` `rnd` `rnd-int` |
 | Logic | `<` `<=` `>` `>=` `==` `!=` `and` `or` `not` `true` `false` |
-| Stack | `dup` `drop` `swap` `over` `rot` `pick` `depth` `clear` |
+| Stack | `.s` `dup` `drop` `swap` `over` `rot` `pick` `depth` `clear` |
 | Data | `concat` `len` `get` `set` `append` `head` `tail` `range` `dict` `dget` `dset` `has` `keys` |
 | Strings | `upper` `lower` `trim` `reverse` `split` `join` `replace` `contains` `starts` `ends` `find` `substr` `repeat` `>str` `>num` |
 | Time | `now` `today` `year` `month` `day` `hour` `minute` `second` `weekday` `date` `time` `datetime` `>date` `add-days` `days-between` |
 | Control | `exec` `if` `ifelse` `times` `while` `each` `map` `filter` `reduce` |
-| System | `sto` `rcl` `del` `doc` `vars` `print` `println` `format` `import` `help` `undo` `exit` `quit` `bye` |
+| System | `sto` `rcl` `see` `del` `doc` `vars` `print` `println` `format` `import` `help` `undo` `version` `exit` `quit` `bye` |
 
 Angles are in radians. To convert from degrees: `pi * 180 /`. `log` is base 10.
 
@@ -206,3 +226,7 @@ Use `init.rpn` for definitions. An older `init.punch` is still read if there is 
 - Recursion is limited to 10,000 levels and `range` to 10,000,000 elements.
 - Two REPLs running at once overwrite each other's saved state.
 - Non-empty dictionaries have no literal syntax: build them with `dset`.
+
+## License
+
+punch is released under the MIT License. See the [`LICENSE`](mit.md) file.
