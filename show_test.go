@@ -106,3 +106,41 @@ func TestYellowOutput(t *testing.T) {
 		}
 	})
 }
+
+func TestType(t *testing.T) {
+	for in, want := range map[string]string{
+		`1.5 type`:     "float",
+		`3 type`:       "float",
+		`"a" type`:     "string",
+		`true type`:    "boolean",
+		`1 2 < type`:   "boolean",
+		`{ 1 } type`:   "code",
+		`'x type`:      "symbol",
+		`[ 1 2 ] type`: "array",
+		`{:} type`:     "dict",
+		`"a" dup type`: "string",
+	} {
+		vm := newTestVM(t)
+		if err := vm.Run(in); err != nil {
+			t.Fatal(in, err)
+		}
+		if got := vm.Stack[len(vm.Stack)-1]; got.Kind != KindString || got.Str != want {
+			t.Errorf("%s: got %s, want %q", in, got.String(), want)
+		}
+	}
+	// The value is consumed; dup keeps it.
+	vm := newTestVM(t)
+	_ = vm.Run(`7 type`)
+	if len(vm.Stack) != 1 {
+		t.Error("type should consume its argument")
+	}
+	if newTestVM(t).Run(`type`) == nil {
+		t.Error("expected stack underflow")
+	}
+	// Every kind has a name.
+	for _, kind := range []ValueKind{KindNumber, KindString, KindBool, KindBlock, KindSymbol, KindArray, KindDict} {
+		if typeNames[kind] == "" {
+			t.Errorf("no type name for %s", kind)
+		}
+	}
+}

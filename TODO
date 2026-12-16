@@ -5,3 +5,7 @@ X astro library
 X MIT license
 X "libray.rpn" forget
 X pwd / cd / dir / mkdir / rm / rmdir / edit / json write & read
+X type
+* library name for user definitions in help
+* beep
+* tone

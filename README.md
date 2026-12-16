@@ -96,6 +96,22 @@ pi 2 *                                  # 6.283185307179586
 "world" "hello, %v!" format println     # prints hello, world!
 ```
 
+## Types
+
+`type` replaces the top item with the name of its type. Use `dup type` to keep the item.
+
+```
+3.5 type                                # "float"
+"hi" type                               # "string"
+1 2 < type                              # "boolean"
+{ dup * } type                          # "code"
+[ 1 2 ] type                            # "array"
+{:} type                                # "dict"
+'x type                                 # "symbol"
+```
+
+All numbers are floating point, so `3 type` is `"float"` too.
+
 ## Strings
 
 ```
@@ -240,7 +256,7 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 | Math | `+` `-` `*` `/` `mod` `pow` `sqrt` `sin` `cos` `tan` `asin` `acos` `atan` `atan2` `exp` `ln` `log` `log2` `pi` `e` `rnd` `rnd-int` |
 | Logic | `<` `<=` `>` `>=` `==` `!=` `and` `or` `not` `true` `false` |
 | Stack | `.s` `show` `dup` `drop` `swap` `over` `rot` `pick` `depth` `clear` |
-| Data | `concat` `len` `get` `set` `append` `head` `tail` `range` `dict` `dget` `dset` `has` `keys` |
+| Data | `type` `concat` `len` `get` `set` `append` `head` `tail` `range` `dict` `dget` `dset` `has` `keys` |
 | Strings | `upper` `lower` `trim` `reverse` `split` `join` `replace` `contains` `starts` `ends` `find` `substr` `repeat` `>str` `>num` |
 | Time | `now` `today` `year` `month` `day` `hour` `minute` `second` `weekday` `date` `time` `datetime` `>date` `add-days` `days-between` |
 | Files | `pwd` `cd` `dir` `ls` `mkdir` `rm` `rmdir` `edit` `write-json` `read-json` `>json` `json>` |
@@ -278,4 +294,4 @@ Use `init.rpn` for definitions. An older `init.punch` is still read if there is 
 
 ## License
 
-punch is released under the MIT License. See the [`LICENSE`](mit.md) file.
+punch is released under the MIT License. See the `LICENSE` file.

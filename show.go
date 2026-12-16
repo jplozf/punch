@@ -82,7 +82,23 @@ func formatFull(v Value, width int) string {
 	return v.String() // strings, booleans and symbols are shown as they are; the terminal wraps them
 }
 
+// typeNames are the names `type` returns. All numbers are floating point.
+var typeNames = map[ValueKind]string{
+	KindNumber: "float",
+	KindString: "string",
+	KindBool:   "boolean",
+	KindBlock:  "code",
+	KindSymbol: "symbol",
+	KindArray:  "array",
+	KindDict:   "dict",
+}
+
 func init() {
+	register("Data", map[string]nativeWord{
+		"type": {"( x -- s )", "Type of the top item: float, string, boolean, code, symbol, array or dict", "?", func(a []Value) (Value, error) {
+			return str(typeNames[a[0].Kind]), nil
+		}},
+	})
 	register("Stack", map[string]nativeWord{
 		"show": {"( x -- x )", "Print the top item in full, and keep it", "?", func(a []Value) (Value, error) {
 			err := yellowOutput(func() error {
