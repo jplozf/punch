@@ -79,12 +79,35 @@ func (vm *VM) Imports() {
 		files = append(files, f)
 	}
 	sort.Strings(files)
-	home, _ := os.UserHomeDir()
 	for _, f := range files {
-		shown := f
-		if home != "" && strings.HasPrefix(f, home+string(filepath.Separator)) {
-			shown = "~" + f[len(home):]
-		}
-		fmt.Printf("  %4d  %s\n", counts[f], shown)
+		fmt.Printf("  %4d  %s\n", counts[f], shortPath(f))
 	}
+}
+
+// countFrom is the number of words that the given file defines.
+func (vm *VM) countFrom(file string) int {
+	n := 0
+	for _, src := range vm.Sources {
+		if src == file {
+			n++
+		}
+	}
+	return n
+}
+
+// definitions writes "1 definition" or "25 definitions".
+func definitions(n int) string {
+	if n == 1 {
+		return "1 definition"
+	}
+	return fmt.Sprintf("%d definitions", n)
+}
+
+// shortPath writes the home directory as ~.
+func shortPath(p string) string {
+	home, _ := os.UserHomeDir()
+	if home != "" && strings.HasPrefix(p, home+string(filepath.Separator)) {
+		return "~" + p[len(home):]
+	}
+	return p
 }

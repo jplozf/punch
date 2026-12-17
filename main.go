@@ -527,9 +527,12 @@ func (vm *VM) PrintHelp() {
 				return
 			}
 			if val, ok := vm.Env[name]; ok {
-				fmt.Printf("%s  (user %s)\n", name, val.Kind)
+				fmt.Printf("%s  (user %s)\n", name, typeNames[val.Kind])
 				if desc, hasDoc := vm.Docs[name]; hasDoc && desc != "" {
 					fmt.Printf("  %s\n", desc)
+				}
+				if src, ok := vm.Sources[name]; ok {
+					fmt.Printf("  Source: %s\n", shortPath(src))
 				}
 				fmt.Printf("  Definition: %s\n", val.String())
 				return
@@ -539,7 +542,7 @@ func (vm *VM) PrintHelp() {
 		}
 	}
 
-	categories := []string{"Math", "Logic", "Stack", "Data", "String", "Time", "Control", "System"}
+	categories := []string{"Math", "Logic", "Stack", "Data", "String", "Time", "Sound", "Control", "System"}
 	for _, cat := range categories {
 		var names []string
 		for name, doc := range builtinDocs {
@@ -555,19 +558,29 @@ func (vm *VM) PrintHelp() {
 		}
 	}
 
-	if len(vm.Env) > 0 {
-		var userNames []string
-		for k := range vm.Env {
-			userNames = append(userNames, k)
+	// Words typed by hand first, then those from each imported file.
+	groups := map[string][]string{}
+	for name := range vm.Env {
+		groups[vm.Sources[name]] = append(groups[vm.Sources[name]], name)
+	}
+	sources := make([]string, 0, len(groups))
+	for src := range groups {
+		sources = append(sources, src)
+	}
+	sort.Strings(sources)
+	for _, src := range sources { // "" sorts first: the hand-written words
+		title := "[User Definitions]"
+		if src != "" {
+			title = "[From " + shortPath(src) + "]"
 		}
-		sort.Strings(userNames)
-		fmt.Println("\n[User Definitions]")
-		for _, name := range userNames {
+		fmt.Println("\n" + title)
+		sort.Strings(groups[src])
+		for _, name := range groups[src] {
 			val := vm.Env[name]
 			if desc, hasDoc := vm.Docs[name]; hasDoc && desc != "" {
-				fmt.Printf("  %-8s (%s) %s — %s\n", name, val.Kind, val.String(), desc)
+				fmt.Printf("  %-8s (%s) %s — %s\n", name, typeNames[val.Kind], val.String(), desc)
 			} else {
-				fmt.Printf("  %-8s (%s) %s\n", name, val.Kind, val.String())
+				fmt.Printf("  %-8s (%s) %s\n", name, typeNames[val.Kind], val.String())
 			}
 		}
 	}
@@ -1169,6 +1182,7 @@ func (vm *VM) execToken(tok string) error {
 		if abs, err := filepath.Abs(path); err == nil {
 			vm.source = abs
 		}
+		file := vm.source
 		err = vm.EvalFile(path)
 		vm.source = prevSource
 		if err != nil {
@@ -1176,6 +1190,12 @@ func (vm *VM) execToken(tok string) error {
 				return err
 			}
 			return fmt.Errorf("%s: %w", path, err)
+		}
+		// Say what happened when you typed the import, but stay quiet when a
+		// script does it, as init.rpn does at every start.
+		if vm.baseDir == "" {
+			vm.midLine = false
+			fmt.Printf("Imported %s from %s\n", definitions(vm.countFrom(file)), shortPath(file))
 		}
 		return nil
 
@@ -1634,11 +1654,7 @@ func (vm *VM) execToken(tok string) error {
 			return err
 		}
 		vm.midLine = false
-		plural := "s"
-		if count == 1 {
-			plural = ""
-		}
-		fmt.Printf("Forgot %d definition%s from %s\n", count, plural, file)
+		fmt.Printf("Forgot %s from %s\n", definitions(count), shortPath(file))
 		return nil
 	case "see":
 		sym, err := vm.Pop()

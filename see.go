@@ -120,6 +120,9 @@ func (vm *VM) See(name string) error {
 	if desc := vm.Docs[name]; desc != "" {
 		fmt.Printf("# %s\n", desc)
 	}
+	if src, ok := vm.Sources[name]; ok {
+		fmt.Printf("# from %s\n", shortPath(src))
+	}
 	store := " '" + name + " sto"
 	if val.Kind != KindBlock {
 		fmt.Println(val.String() + store)

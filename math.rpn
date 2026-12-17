@@ -1,9 +1,10 @@
-# math.punch - mathematical words for punch
+# math.rpn - mathematical words for punch
 
 # Basics
 { dup * }       'square sto   'square "( x -- x^2 )" doc
 { dup dup * * } 'cube sto     'cube "( x -- x^3 )" doc
 { 0 swap - }    'neg sto      'neg "( x -- -x )" doc
+{ 1 swap / }    'inv sto      'inv "( x -- 1/x )" doc
 { dup 0 < { neg } if } 'abs sto   'abs "( x -- |x| )" doc
 { over over < { swap } if drop } 'max sto   'max "( a b -- largest )" doc
 { over over > { swap } if drop } 'min sto   'min "( a b -- smallest )" doc

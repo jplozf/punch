@@ -151,6 +151,17 @@ JSON files hold punch values directly:
 
 Numbers, strings, booleans, arrays and dictionaries map to their JSON counterparts. JSON `null`, blocks and `NaN` or `Inf` can't be stored. These words are available to scripts and imported libraries too, so only import files you trust.
 
+## Sound
+
+```
+440 500 beep                            # 440 Hz for half a second
+tone                                    # the HP-41 chime
+```
+
+`beep` takes a frequency in Hz (20 to 20000) and a duration in milliseconds (1 to 10000), and waits until the sound has finished. `tone` plays the four-note chime of the HP-41's `BEEP`, which is TONE 7, 5, 8 and 7: 629, 394, 788 and 629 Hz here. The notes ring out like small bells, and the volume is kept low on purpose.
+
+punch writes the sound to a temporary WAV file and hands it to a player already on your system: `paplay`, `pw-play`, `aplay`, `play` (SoX), `ffplay` or `mpv` on Linux, `afplay` on macOS, or PowerShell on Windows. If none is found you get an `E0007` error. Set `PUNCH_PLAYER` to use another command, for example `PUNCH_PLAYER="aplay -q"`, or to `off` to silence punch, for example on a server.
+
 ## Date and time
 
 A time is a number: seconds since 1970-01-01 UTC, so `+` and `-` work on it. Calendar words use your local time zone.
@@ -189,6 +200,18 @@ rnd                                     # 0 <= x < 1
 
 `see` lays out long definitions in an indented, readable form, which you can paste back. Comments in a source file are not kept in a definition, so `see` can't show them.
 
+`help` lists your own definitions too, grouped by the file they came from, and `'word help` names that file:
+
+```
+'abs help
+abs  (user code)
+  ( x -- |x| )
+  Source: ~/.punch/math.rpn
+  Definition: { dup 0 < { neg } if }
+```
+
+`see` shows the same source as a `# from` line above the definition.
+
 Words defined by a file loaded with `import` are remembered, even between sessions, so you can drop a whole library at once:
 
 ```
@@ -196,6 +219,8 @@ Words defined by a file loaded with `import` are remembered, even between sessio
 "math.rpn" forget                       # removes every word math.rpn defined
 imports                                 # list the imported files
 ```
+
+Typing an `import` prints a confirmation such as `Imported 25 definitions from ~/.punch/math.rpn`. Imports made by a script, including the ones in `init.rpn`, are silent.
 
 `imports` shows each file with the number of words it still defines:
 
@@ -208,11 +233,11 @@ A file whose words have all been forgotten or redefined no longer appears.
 
 A word you redefine or `del` by hand is no longer tied to its file, so `forget` leaves your version alone. `undo` brings forgotten words back. If two imported files share a name, give enough of the path to tell them apart.
 
-Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the random, string, time and file words: your definition takes priority.
+Built-in words can't be redefined, except `pi`, `e` and the functions `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, `log` and `log2`, and the random, string, time, file and sound words: your definition takes priority.
 
 ## Math library
 
-`math.rpn` adds `square`, `cube`, `neg`, `abs`, `max`, `min`, `floor`, `ceil`, `round`, `fact`, `stirling`, `fib`, `gcd`, `lcm`, `prime?`, `sum`, `product`, `mean`, `hypot`, `deg>rad`, `rad>deg`, `sinh`, `cosh`, `tanh` and `roots`.
+`math.rpn` adds `square`, `cube`, `neg`, `inv`, `abs`, `max`, `min`, `floor`, `ceil`, `round`, `fact`, `stirling`, `fib`, `gcd`, `lcm`, `prime?`, `sum`, `product`, `mean`, `hypot`, `deg>rad`, `rad>deg`, `sinh`, `cosh`, `tanh` and `roots`.
 
 To load it at every start, copy it to `~/.punch/` and add this line to `~/.punch/init.rpn`:
 
@@ -260,6 +285,7 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 | Strings | `upper` `lower` `trim` `reverse` `split` `join` `replace` `contains` `starts` `ends` `find` `substr` `repeat` `>str` `>num` |
 | Time | `now` `today` `year` `month` `day` `hour` `minute` `second` `weekday` `date` `time` `datetime` `>date` `add-days` `days-between` |
 | Files | `pwd` `cd` `dir` `ls` `mkdir` `rm` `rmdir` `edit` `write-json` `read-json` `>json` `json>` |
+| Sound | `beep` `tone` |
 | Control | `exec` `if` `ifelse` `times` `while` `each` `map` `filter` `reduce` |
 | System | `sto` `rcl` `see` `del` `imports` `forget` `doc` `vars` `print` `println` `format` `import` `help` `undo` `decimals` `decimals?` `fieldwidth` `fieldwidth?` `version` `exit` `quit` `bye` |
 

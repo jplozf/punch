@@ -115,7 +115,7 @@ var errorCodes = []struct {
 	{6, []string{"unclosed", "unexpected", "unterminated", "bad string", "bad JSON"}},
 	{8, []string{"limit"}},
 	{5, []string{"undefined variable", "not found", "cannot redefine", "cannot be a variable", "ambiguous"}},
-	{7, []string{"no editor", "editor failed"}},
+	{7, []string{"no editor", "editor failed", "no audio player", "audio player failed"}},
 	{3, []string{"expects", "requires", "must leave", "must return", "cannot store"}},
 	{4, []string{"by zero", "negative", "needs", "out of range", "must be", "is not a", "invalid", "empty", "after end"}},
 }

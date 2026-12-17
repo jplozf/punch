@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -123,5 +124,76 @@ func TestImports(t *testing.T) {
 	}
 	if len(vm.Sources) != 0 {
 		t.Fatal(vm.Sources)
+	}
+}
+
+func TestHelpShowsSource(t *testing.T) {
+	dir := t.TempDir()
+	lib := writeLib(t, dir, "mylib.rpn", `{ dup * } 'sq sto 'sq "( x -- x^2 )" doc`)
+	vm := newTestVM(t)
+	if err := vm.Run(`"` + lib + `" import { 1 } 'mine sto`); err != nil {
+		t.Fatal(err)
+	}
+	src := shortPath(lib)
+
+	out := captureOutput(t, func() { _ = vm.Run(`'sq help`) })
+	for _, want := range []string{"sq  (user code)", "( x -- x^2 )", "Source: " + src, "Definition: { dup * }"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help for an imported word lacks %q:\n%s", want, out)
+		}
+	}
+	out = captureOutput(t, func() { _ = vm.Run(`'mine help`) })
+	if strings.Contains(out, "Source:") {
+		t.Errorf("a word typed by hand has no source:\n%s", out)
+	}
+
+	out = captureOutput(t, func() { _ = vm.Run(`help`) })
+	hand := strings.Index(out, "[User Definitions]")
+	from := strings.Index(out, "[From "+src+"]")
+	mine, sq := strings.Index(out, "  mine "), strings.Index(out, "  sq ")
+	if hand < 0 || from < hand || mine < hand || mine > from || sq < from {
+		t.Errorf("user words are not grouped by source:\n%s", out[hand:])
+	}
+
+	out = captureOutput(t, func() { _ = vm.Run(`'sq see`) })
+	if !strings.Contains(out, "# from "+src+"\n") {
+		t.Errorf("see does not name the source:\n%s", out)
+	}
+	_ = vm.Run(`{ 5 } 'sq sto`) // redefined by hand: no longer from the file
+	if out := captureOutput(t, func() { _ = vm.Run(`'sq help`) }); strings.Contains(out, "Source:") {
+		t.Error("a redefined word must not keep its source")
+	}
+}
+
+func TestImportMessage(t *testing.T) {
+	dir := t.TempDir()
+	inner := writeLib(t, dir, "inner.rpn", `1 'a sto`)
+	outer := writeLib(t, dir, "outer.rpn", `"`+inner+`" import 2 'b sto 3 'c sto`)
+	empty := writeLib(t, dir, "empty.rpn", `# nothing here`)
+	vm := newTestVM(t)
+
+	out := captureOutput(t, func() {
+		if err := vm.Run(`"` + outer + `" import`); err != nil {
+			t.Error(err)
+		}
+	})
+	if want := "Imported 2 definitions from " + shortPath(outer) + "\n"; out != want {
+		t.Errorf("got %q, want exactly %q (the nested import must stay quiet)", out, want)
+	}
+	out = captureOutput(t, func() { _ = vm.Run(`"` + inner + `" import "` + empty + `" import`) })
+	if !strings.Contains(out, "Imported 1 definition from ") || !strings.Contains(out, "Imported 0 definitions from ") {
+		t.Errorf("singular and zero: %q", out)
+	}
+	if out := captureOutput(t, func() { _ = vm.Run(`"` + outer + `" forget`) }); !strings.HasPrefix(out, "Forgot 2 definitions from "+shortPath(outer)) {
+		t.Errorf("forget: %q", out)
+	}
+	// A failing import says nothing but the error.
+	bad := writeLib(t, dir, "bad.rpn", `1 'x sto nonsense`)
+	if out := captureOutput(t, func() {
+		if vm.Run(`"`+bad+`" import`) == nil {
+			t.Error("expected an error")
+		}
+	}); out != "" {
+		t.Errorf("a failed import printed %q", out)
 	}
 }
