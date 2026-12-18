@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -273,6 +274,7 @@ var builtinDocs = map[string]wordDoc{
 	"fieldwidth":  {"System", "( n -- )", "Width of the top-of-stack field in the prompt (12 to 100, default 30)"},
 	"fieldwidth?": {"System", "( -- n )", "Push the width of the top-of-stack field"},
 	"decimals?":   {"System", "( -- n )", "Push the number of decimals shown in the prompt"},
+	"fail":        {"System", `( "message" -- )`, "Stop with an error message"},
 	"imports":     {"System", "( -- )", "List the imported files and how many words each defined"},
 	"forget":      {"System", "( \"file\" -- )", "Remove all definitions made by an imported file"},
 	"see":         {"System", "( 'sym -- )", "Show a definition, indented and readable"},
@@ -315,6 +317,9 @@ type VM struct {
 	source      string            // file being imported right now, if any
 	decimals    int               // decimals shown in the prompt, -1 for exact
 	fieldWidth  int               // width of the top-of-stack field in the prompt
+	db          *sql.DB           // the open SQLite database, if any
+	dbPath      string
+	readLine    func(prompt string) (string, error) // set by the REPL, for prompt
 	StateDir    string
 	StateFile   string
 	InitFile    string
@@ -542,7 +547,7 @@ func (vm *VM) PrintHelp() {
 		}
 	}
 
-	categories := []string{"Math", "Logic", "Stack", "Data", "String", "Time", "Sound", "Control", "System"}
+	categories := []string{"Math", "Logic", "Stack", "Data", "String", "Time", "Sound", "Database", "Control", "System"}
 	for _, cat := range categories {
 		var names []string
 		for name, doc := range builtinDocs {
@@ -1424,19 +1429,28 @@ func (vm *VM) execToken(tok string) error {
 		if err != nil {
 			return err
 		}
-		if _, builtin := builtinDocs[sym.Str]; builtin && !overridable(sym.Str) {
-			return fmt.Errorf("cannot redefine built-in word %q", sym.Str)
+		return vm.setVar(sym.Str, val)
+	case "prompt":
+		sym, err := vm.Pop()
+		if err != nil {
+			return err
 		}
-		if _, err := strconv.ParseFloat(sym.Str, 64); err == nil {
-			return fmt.Errorf("%q reads as a number and cannot be a variable name", sym.Str)
+		question, err := vm.Pop()
+		if err != nil {
+			return err
 		}
-		vm.Env[sym.Str] = val
-		if vm.source != "" {
-			vm.Sources[sym.Str] = vm.source
-		} else {
-			delete(vm.Sources, sym.Str) // now defined by hand
+		if sym.Kind != KindSymbol || question.Kind != KindString {
+			return fmt.Errorf(`prompt expects "question" 'variable`)
 		}
-		return nil
+		// Check the name first, so that nobody types an answer that cannot be kept.
+		if err := checkVarName(sym.Str); err != nil {
+			return err
+		}
+		answer, err := vm.ask(question.Str)
+		if err != nil {
+			return err
+		}
+		return vm.setVar(sym.Str, str(answer))
 	case "rcl":
 		sym, err := vm.Pop()
 		if err != nil {
@@ -1635,6 +1649,67 @@ func (vm *VM) execToken(tok string) error {
 	case "decimals?":
 		vm.Push(num(vm.decimals))
 		return nil
+	case "db-open", "db-new":
+		path, err := vm.Pop()
+		if err != nil {
+			return err
+		}
+		if path.Kind != KindString {
+			return fmt.Errorf(`%s expects a "file" name`, tok)
+		}
+		return vm.OpenDB(path.Str, tok == "db-new")
+	case "db-close":
+		if vm.db == nil {
+			return errNoDatabase
+		}
+		return vm.CloseDB()
+	case "db-path":
+		vm.Push(str(vm.dbPath))
+		return nil
+	case "db-query":
+		query, args, err := vm.popSQL(tok)
+		if err != nil {
+			return err
+		}
+		rows, err := vm.Query(query, args)
+		if err != nil {
+			return err
+		}
+		vm.Push(rows)
+		return nil
+	case "db-exec":
+		query, args, err := vm.popSQL(tok)
+		if err != nil {
+			return err
+		}
+		n, err := vm.Exec(query, args)
+		if err != nil {
+			return err
+		}
+		vm.Push(num(n))
+		return nil
+	case "fail":
+		msg, err := vm.Pop()
+		if err != nil {
+			return err
+		}
+		if msg.Kind != KindString {
+			return fmt.Errorf(`fail expects a "message"`)
+		}
+		return errors.New(msg.Str)
+	case "cls":
+		vm.midLine = false
+		clearScreen()
+		return nil
+	case "reset":
+		if vm.readLine == nil {
+			return fmt.Errorf("reset only works at the REPL")
+		}
+		// Look for the program now, while the REPL is still there to report a problem.
+		if _, err := executablePath(); err != nil {
+			return fmt.Errorf("reset cannot find punch: %v", err)
+		}
+		return errReset
 	case "imports":
 		vm.midLine = false
 		return yellowOutput(func() error {
@@ -1958,7 +2033,8 @@ func (vm *VM) FormatStack() string {
 	return strings.Join(lines, "\n")
 }
 
-func runREPL(vm *VM) {
+// runREPL returns true if the user asked for reset.
+func runREPL(vm *VM) (restart bool) {
 	color := colorEnabled()
 
 	rl, err := readline.NewEx(&readline.Config{
@@ -1976,6 +2052,23 @@ func runREPL(vm *VM) {
 	}
 	defer rl.Close()
 
+	// prompt reads its answer through the same line editor.
+	vm.readLine = func(prompt string) (string, error) {
+		rl.SetPrompt(prompt)
+		// Ctrl+D here cancels the question: it must not look like quitting.
+		oldEOF := rl.Config.EOFPrompt
+		rl.Config.EOFPrompt = "cancelled"
+		defer func() { rl.Config.EOFPrompt = oldEOF }()
+		line, err := rl.Readline()
+		switch err {
+		case nil:
+			return line, nil
+		case readline.ErrInterrupt, io.EOF:
+			return "", errInterrupted
+		}
+		return "", err
+	}
+
 	// Ctrl+C during evaluation stops the program, not the REPL.
 	// (While readline is waiting, the terminal is raw and no signal is sent.)
 	sigs := make(chan os.Signal, 1)
@@ -1987,7 +2080,7 @@ func runREPL(vm *VM) {
 		}
 	}()
 
-	fmt.Printf("punch %s RPN REPL (type 'help' for words, Tab to complete, Ctrl+D or 'exit' to quit)\n", version())
+	fmt.Println(banner())
 
 	var buf strings.Builder
 
@@ -2055,6 +2148,7 @@ func runREPL(vm *VM) {
 			vm.midLine = false
 		}
 		exiting := errors.Is(err, errExit)
+		restart = errors.Is(err, errReset)
 		if err != nil && !exiting {
 			fmt.Println(errorLine(err, fullInput, color))
 		}
@@ -2065,6 +2159,7 @@ func runREPL(vm *VM) {
 			break
 		}
 	}
+	return restart
 }
 
 func main() {
@@ -2090,6 +2185,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "failed to initialize punch: %v\n", err)
 		os.Exit(1)
 	}
+	defer vm.CloseDB()
 
 	for _, script := range scripts {
 		if err := vm.EvalFile(script); err != nil {
@@ -2105,6 +2201,15 @@ func main() {
 	}
 
 	if len(scripts) == 0 || *interactive {
-		runREPL(vm)
+		if runREPL(vm) {
+			vm.CloseDB() // exec does not run the deferred close
+			fmt.Println("Restarting punch...")
+			if err := relaunch(); err != nil {
+				fmt.Fprintf(os.Stderr, "reset failed: %v\n", err)
+				os.Exit(1)
+			}
+		} else {
+			fmt.Println(farewell())
+		}
 	}
 }

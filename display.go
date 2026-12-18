@@ -116,7 +116,7 @@ var errorCodes = []struct {
 	{8, []string{"limit"}},
 	{5, []string{"undefined variable", "not found", "cannot redefine", "cannot be a variable", "ambiguous"}},
 	{7, []string{"no editor", "editor failed", "no audio player", "audio player failed"}},
-	{3, []string{"expects", "requires", "must leave", "must return", "cannot store"}},
+	{3, []string{"expects", "requires", "must leave", "must return", "cannot store", "cannot bind"}},
 	{4, []string{"by zero", "negative", "needs", "out of range", "must be", "is not a", "invalid", "empty", "after end"}},
 }
 
@@ -125,12 +125,15 @@ var errorCodes = []struct {
 func errorCode(err error) int {
 	var unknown unknownWordError
 	var path *fs.PathError
+	var database dbError
 	switch {
 	case errors.As(err, &unknown):
 		return 1
+	case errors.As(err, &database):
+		return 10
 	case errors.As(err, &path):
 		return 7
-	case errors.Is(err, errInterrupted):
+	case errors.Is(err, errInterrupted), errors.Is(err, errNoInput):
 		return 9
 	}
 	for _, e := range errorCodes {
@@ -166,4 +169,28 @@ func containsToken(tokens []string, word string) bool {
 		}
 	}
 	return false
+}
+
+const (
+	copyright = "© JPL 2027"
+	homepage  = "https://github.com/jplozf/punch"
+)
+
+// farewell is shown when the REPL ends.
+func farewell() string {
+	return " ⛃ Punch " + version() + " - " + homepage
+}
+
+// banner is shown when the REPL starts.
+func banner() string {
+	return `                        _
+ _ __  _   _ _ __   ___| |__
+| '_ \| | | | '_ \ / __| '_ \
+| |_) | |_| | | | | (__| | | |
+| .__/ \__,_|_| |_|\___|_| |_|
+|_| ` + copyright + " - " + version() + `
+
+Punch, a RPN REPL.
+Type 'help' for words, Tab to complete, Ctrl+D or 'exit' to quit.
+`
 }

@@ -21,6 +21,8 @@ A small RPN (Reverse Polish Notation) REPL and scripting language written in Go.
 You need Go 1.21 or later. `make` and `git` are used to stamp the version.
 
 ```sh
+go get github.com/ncruces/go-sqlite3@v0.16.3 github.com/tetratelabs/wazero@v1.7.3
+go mod tidy   # once: fetches the SQLite driver
 make          # builds ./punch
 make install  # installs into your Go bin directory
 make test     # runs the tests
@@ -39,6 +41,26 @@ punch -version             # print the version
 ```
 
 Running scripts without `-i` neither loads nor saves the session.
+
+Starting the REPL shows a banner with the version:
+
+```
+                        _
+ _ __  _   _ _ __   ___| |__
+| '_ \| | | | '_ \ / __| '_ \
+| |_) | |_| | | | | (__| | | |
+| .__/ \__,_|_| |_|\___|_| |_|
+|_| © JPL 2027 - v0.7-4256fa
+
+Punch, a RPN REPL.
+Type 'help' for words, Tab to complete, Ctrl+D or 'exit' to quit.
+```
+
+When you leave the REPL, punch prints a closing line with the version and the project address:
+
+```
+ ⛃ Punch v0.7-4256fa - https://github.com/jplozf/punch
+```
 
 ## The stack
 
@@ -69,6 +91,7 @@ The top value is shown in a field of fixed width (30 characters), so the input a
 | E0007 | File |
 | E0008 | Limit exceeded |
 | E0009 | Interrupted |
+| E0010 | Database error |
 | E0099 | Other |
 
 A line stays open (`[.....]` prompt) until its quotes, `{ }` and `[ ]` are balanced. `#` starts a comment.
@@ -95,6 +118,25 @@ pi 2 *                                  # 6.283185307179586
 # Strings
 "world" "hello, %v!" format println     # prints hello, world!
 ```
+
+## Clearing and restarting
+
+`cls` clears the screen and puts the prompt at the top. The terminal's scrollback is kept, and nothing is printed when the output goes to a file or a pipe.
+
+`reset` quits punch and starts it again in the same terminal, with the same command-line arguments. Your stack and variables are saved first and restored, as after any quit and relaunch, but `init.rpn` and the libraries it imports are read again. It is the quick way to pick up a library you have just changed with `edit`, or a new build of punch itself: `reset` starts the program file as it is on disk now. It only works at the REPL, and with `-no-state` the new session starts empty.
+
+## Asking questions
+
+`prompt` asks the user for a line of text and keeps it in a variable:
+
+```
+[00000]                                ⯈ "Which city?" 'city prompt
+[INPUT]                    Which city? : Paris
+[00000]                                ⯈ now city place sunrise time
+[00001]                       "08:39:27" ⯈
+```
+
+The question takes the place of the top value and the depth, and a colon replaces the arrow. The answer is always a string, exactly as typed: use `>num` to turn it into a number. Ctrl+C or Ctrl+D cancels the question and leaves the stack and variables as they were. Answers are not added to the command history. When a script runs without the REPL, the question is printed and the answer is read from standard input.
 
 ## Types
 
@@ -150,6 +192,42 @@ JSON files hold punch values directly:
 ```
 
 Numbers, strings, booleans, arrays and dictionaries map to their JSON counterparts. JSON `null`, blocks and `NaN` or `Inf` can't be stored. These words are available to scripts and imported libraries too, so only import files you trust.
+
+## SQLite databases
+
+```
+"places.db" db-open                     # an existing database file
+"SELECT name, lat FROM places WHERE country = ?" [ "FR" ] db-query
+                                        # [ { "lat": 48.8566, "name": "Paris" } ... ]
+0 get "name" dget                       # "Paris"
+"UPDATE places SET lat = ? WHERE name = ?" [ 48.86 "Paris" ] db-exec    # rows changed
+```
+
+One database is open at a time. `db-open` needs an existing file, so a typo never creates an empty database; `db-new` creates the file if it does not exist. `db-close` closes it, `db-path` pushes its path, and punch closes it when you quit.
+
+- `db-query` returns an array with one dictionary per row, keyed by column name. Use `AS` to name computed columns. The result is limited to 100,000 rows: add `LIMIT`.
+- `db-exec` runs `INSERT`, `UPDATE`, `DELETE`, `CREATE` and so on, and pushes the number of rows changed.
+- Values go in the `[ ]` parameters, never into the SQL text: they replace the `?` marks in order. Numbers, strings and booleans are accepted (booleans become 1 and 0); whole numbers are stored as integers.
+- A `NULL` column is left out of the row's dictionary, because punch has no null. Test for it with `has`. Integers and reals become floats, text becomes strings, a `DATETIME` column becomes a punch time, a `BLOB` becomes a hex string, and a `BOOLEAN` is 1 or 0, as SQLite stores it.
+- Changes to the database are not undone when a line fails or by `undo`. For several changes that belong together, use `"BEGIN" db-exec`, then `"COMMIT" db-exec` or `"ROLLBACK" db-exec`.
+- Ctrl+C stops a long query.
+
+The SQLite driver is pure Go (SQLite compiled to WebAssembly), so no C compiler or system library is needed. It adds about 5 MB to the program, and nothing to the start-up time. The first database use in a while takes about 1.5 seconds, while the driver is prepared and saved in `~/.punch/cache`; after that it takes a few milliseconds. The driver version is pinned because newer ones require a much more recent Go.
+
+### Observing sites
+
+`places.rpn` keeps named sites in a `places` table and feeds them to `astro.rpn`. The sample database `places.db` holds 50 cities and observatories; their coordinates are approximate city-centre values, so check them if you need precision.
+
+```
+"places.db" db-open
+"astro.rpn" import  "places.rpn" import
+now "Paris" place sunrise time          # place pushes lat and lon, as sunrise expects
+now "Mauna Kea%" place-find println     # [ "Mauna Kea Observatory" ]
+"My garden" 48.7667 2.6667 place-add    # add your own site
+places                                  # all the site names
+```
+
+`place`, `place-add`, `place-del`, `place-find` and `places` work with whichever database is open; `places-init` creates the table in a new one. Names are not case sensitive. `fail` stops a script with a message, as `place` does for an unknown site.
 
 ## Sound
 
@@ -286,8 +364,9 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 | Time | `now` `today` `year` `month` `day` `hour` `minute` `second` `weekday` `date` `time` `datetime` `>date` `add-days` `days-between` |
 | Files | `pwd` `cd` `dir` `ls` `mkdir` `rm` `rmdir` `edit` `write-json` `read-json` `>json` `json>` |
 | Sound | `beep` `tone` |
+| Database | `db-open` `db-new` `db-close` `db-path` `db-query` `db-exec` |
 | Control | `exec` `if` `ifelse` `times` `while` `each` `map` `filter` `reduce` |
-| System | `sto` `rcl` `see` `del` `imports` `forget` `doc` `vars` `print` `println` `format` `import` `help` `undo` `decimals` `decimals?` `fieldwidth` `fieldwidth?` `version` `exit` `quit` `bye` |
+| System | `sto` `rcl` `prompt` `fail` `cls` `reset` `see` `del` `imports` `forget` `doc` `vars` `print` `println` `format` `import` `help` `undo` `decimals` `decimals?` `fieldwidth` `fieldwidth?` `version` `exit` `quit` `bye` |
 
 Angles are in radians. To convert from degrees: `pi * 180 /`. `log` is base 10.
 
@@ -317,6 +396,10 @@ Use `init.rpn` for definitions. An older `init.punch` is still read if there is 
 - Recursion is limited to 10,000 levels and `range` to 10,000,000 elements.
 - Two REPLs running at once overwrite each other's saved state.
 - Non-empty dictionaries have no literal syntax: build them with `dset`.
+
+## Third-party code
+
+punch uses [chzyer/readline](https://github.com/chzyer/readline) (MIT) for line editing, [ncruces/go-sqlite3](https://github.com/ncruces/go-sqlite3) (MIT) with [wazero](https://github.com/tetratelabs/wazero) (Apache 2.0) to run SQLite, which is in the public domain.
 
 ## License
 

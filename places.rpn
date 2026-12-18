@@ -1,0 +1,54 @@
+# places.rpn - observing sites kept in an SQLite table
+#
+#   "places.db" db-new  places-init      create the table in a database
+#   "Paris" 48.8566 2.3522 place-add     remember a site
+#   "Paris" place                        -- lat lon, ready for sunrise, moon-altaz...
+#
+#   now "Paris" place sunrise time       sunrise in Paris, today
+#
+# Needs an open database (db-open or db-new) and astro.rpn for the examples.
+
+{ "CREATE TABLE IF NOT EXISTS places (
+     name TEXT PRIMARY KEY COLLATE NOCASE,
+     country TEXT,
+     lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+     lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180))" db-exec drop
+} 'places-init sto
+'places-init "( -- ) create the places table in the open database" doc
+
+# ( name lat lon -- ) adds or updates a site
+{
+  'p.lon sto 'p.lat sto 'p.name sto
+  "INSERT OR REPLACE INTO places (name, lat, lon) VALUES (?, ?, ?)"
+  [ ] p.name append p.lat append p.lon append
+  db-exec drop
+  'p.name del 'p.lat del 'p.lon del
+} 'place-add sto
+'place-add "( name lat lon -- ) add or update a site" doc
+
+# ( name -- lat lon )
+{
+  'p.name sto
+  "SELECT lat, lon FROM places WHERE name = ?" [ ] p.name append db-query
+  dup len 0 == { "Unknown place: " p.name concat fail } if
+  0 get dup "lat" dget swap "lon" dget
+  'p.name del
+} 'place sto
+'place "( name -- lat lon ) coordinates of a site, case does not matter" doc
+
+# ( name -- )
+{
+  "DELETE FROM places WHERE name = ?" [ ] rot append db-exec
+  0 == { "No such place" fail } if
+} 'place-del sto
+'place-del "( name -- ) remove a site" doc
+
+# ( pattern -- names ) % matches anything: "%paris%"
+{
+  "SELECT name FROM places WHERE name LIKE ? ORDER BY name" [ ] rot append db-query
+  { "name" dget } map
+} 'place-find sto
+'place-find "( pattern -- names ) sites whose name matches, % is a wildcard" doc
+
+{ "%" place-find } 'places sto
+'places "( -- names ) all the sites" doc
