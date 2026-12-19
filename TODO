@@ -28,3 +28,5 @@ X prompt
 X reset
 X cls
 X complex.rpn library
+X file handling words
+X cp and mv words

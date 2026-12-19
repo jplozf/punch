@@ -174,12 +174,16 @@ pwd                                     # "/home/me/work"
 dir                                     # list the current directory
 "." ls                                  # [ "main.go" "src/" ]
 "build/tmp" mkdir                       # creates missing parents too
+"a.txt" "backup.txt" cp                 # copies a file
+"a.txt" "backups" cp                    # into the directory backups, if there is one
+"draft.txt" "final.txt" mv              # renames or moves a file or directory
+"config.json" exists?                   # true or false
 "build/tmp/old.txt" rm                  # deletes a file
 "build/tmp" rmdir                       # deletes an empty directory
 "notes.rpn" edit                        # opens $VISUAL or $EDITOR
 ```
 
-`rm` only deletes files and `rmdir` only empty directories, so nothing is ever deleted recursively. `edit` falls back to `nano` and then `vi` if neither variable is set. Relative paths are relative to the current directory, which `cd` changes for this session only.
+`rm` only deletes files and `rmdir` only empty directories, so nothing is ever deleted recursively. `cp` copies files, not directories, and keeps their permissions. It writes the copy beside the target and renames it into place, so an existing target is replaced only once the copy is complete, and a copy that fails or is stopped with Ctrl+C leaves nothing behind. `mv` renames or moves files and directories; between two file systems it copies and then deletes, which works for files only. For both, a target that is an existing directory receives the file inside it, and an existing file is replaced. `exists?` is true for files and directories, and follows links. `edit` falls back to `nano` and then `vi` if neither variable is set. Relative paths are relative to the current directory, which `cd` changes for this session only.
 
 JSON files hold punch values directly:
 
@@ -192,6 +196,59 @@ JSON files hold punch values directly:
 ```
 
 Numbers, strings, booleans, arrays and dictionaries map to their JSON counterparts. JSON `null`, blocks and `NaN` or `Inf` can't be stored. These words are available to scripts and imported libraries too, so only import files you trust.
+
+## File handles
+
+For reading and writing files bit by bit, `fopen` opens a file and gives a handle, a number that you keep in a variable:
+
+```
+"notes.txt" "write" fopen 'f sto       # open for writing
+f "first line" fwriteln                # write a line
+f "second line" fwriteln
+f fclose
+
+"notes.txt" "read" fopen 'f sto        # open for reading
+{ f feof? not } { f freadln println } while
+f fclose
+```
+
+The mode is a string of keywords, separated by spaces:
+
+| Keyword | Meaning |
+|---|---|
+| `read` | read an existing file (the default) |
+| `write` | write; create the file, or empty it if it exists |
+| `append` | write at the end; create the file if needed |
+| `create` | write a new file; an error if it already exists |
+| `update` | read and write an existing file, without emptying it |
+| `text` | strings (the default) |
+| `binary` | arrays of bytes |
+
+`read` can be added to `write`, `append` or `create` to read and write: `"read append"`. Only one of `write`, `append`, `create` and `update` can be used, and `text` and `binary` exclude each other. These are keywords in the mode rather than words, because `append` already adds an item to an array.
+
+| Word | What it does |
+|---|---|
+| `fopen` | `"path" "mode" fopen` gives a handle |
+| `fclose` | closes the file |
+| `fread` | `h n fread` reads `n` characters of a text file as a string, or `n` bytes of a binary file as an array; `-1` reads everything left. At the end you get an empty string or array |
+| `freadln` | reads one line of a text file, without its line end; it is an error at the end of the file, so test with `feof?` |
+| `fwrite` | writes a string, or an array of bytes to a binary file |
+| `fwriteln` | writes a string and a line end |
+| `feof?` | true when nothing is left to read |
+| `fseek`, `ftell`, `fsize` | move to a byte position counted from the start, tell the current position, and give the size |
+| `fflush` | makes sure what was written has reached the disk |
+| `handles` | lists the open files |
+
+```
+"photo.jpg" "read binary" fopen 'f sto
+f 2 fread                              # [ 255 216 ] for a JPEG
+f fsize                                # its size in bytes
+f fclose
+```
+
+Text files are read as UTF-8; a byte that is not valid becomes `�`, so use `binary` for anything else. A text read of everything is limited to 64 MB and an array read to 1,000,000 bytes at a time, so copy big files in pieces, as in `{ src feof? not } { dst src 4096 fread fwrite } while`. At most 256 files can be open.
+
+A handle only lives as long as the program: it is not saved with your session, and punch closes all files when it quits. Files are not affected when a line fails and is rolled back.
 
 ## SQLite databases
 
@@ -389,7 +446,8 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 | Data | `type` `concat` `len` `get` `set` `append` `head` `tail` `range` `dict` `dget` `dset` `has` `keys` |
 | Strings | `upper` `lower` `trim` `reverse` `split` `join` `replace` `contains` `starts` `ends` `find` `substr` `repeat` `>str` `>num` |
 | Time | `now` `today` `year` `month` `day` `hour` `minute` `second` `weekday` `date` `time` `datetime` `>date` `add-days` `days-between` |
-| Files | `pwd` `cd` `dir` `ls` `mkdir` `rm` `rmdir` `edit` `write-json` `read-json` `>json` `json>` |
+| Files | `pwd` `cd` `dir` `ls` `mkdir` `cp` `mv` `rm` `rmdir` `exists?` `edit` `write-json` `read-json` `>json` `json>` |
+| File handles | `fopen` `fclose` `fread` `freadln` `fwrite` `fwriteln` `feof?` `fseek` `ftell` `fsize` `fflush` `handles` |
 | Sound | `beep` `tone` |
 | Database | `db-open` `db-new` `db-close` `db-path` `db-query` `db-exec` |
 | Control | `exec` `if` `ifelse` `times` `while` `each` `map` `filter` `reduce` |

@@ -120,18 +120,24 @@ func register(category string, words map[string]nativeWord) {
 func init() { register("String", stringWords) }
 
 func (vm *VM) runNativeWord(name string, w nativeWord) error {
+	return vm.applyWord(name, w.effect, w.args, w.fn)
+}
+
+// applyWord takes the arguments of a word off the stack, checks their types
+// (s string, n number, a array, ? anything), calls fn and pushes its result.
+func (vm *VM) applyWord(name, effect, argKinds string, fn func([]Value) (Value, error)) error {
 	kinds := map[byte]ValueKind{'s': KindString, 'n': KindNumber, 'a': KindArray}
-	first := len(vm.Stack) - len(w.args)
+	first := len(vm.Stack) - len(argKinds)
 	if first < 0 {
 		return fmt.Errorf("stack underflow")
 	}
 	args := vm.Stack[first:]
 	for i, v := range args {
-		if want, typed := kinds[w.args[i]]; typed && v.Kind != want {
-			return fmt.Errorf("%s expects %s", name, w.effect)
+		if want, typed := kinds[argKinds[i]]; typed && v.Kind != want {
+			return fmt.Errorf("%s expects %s", name, effect)
 		}
 	}
-	res, err := w.fn(args)
+	res, err := fn(args)
 	if err != nil {
 		return err
 	}

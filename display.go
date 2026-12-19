@@ -115,9 +115,9 @@ var errorCodes = []struct {
 	{6, []string{"unclosed", "unexpected", "unterminated", "bad string", "bad JSON"}},
 	{8, []string{"limit"}},
 	{5, []string{"undefined variable", "not found", "cannot redefine", "cannot be a variable", "ambiguous"}},
-	{7, []string{"no editor", "editor failed", "no audio player", "audio player failed"}},
+	{7, []string{"no editor", "editor failed", "no audio player", "audio player failed", "file handle", "end of file", "not open for"}},
 	{3, []string{"expects", "requires", "must leave", "must return", "cannot store", "cannot bind"}},
-	{4, []string{"by zero", "negative", "needs", "out of range", "must be", "is not a", "invalid", "empty", "after end"}},
+	{4, []string{"by zero", "negative", "needs", "out of range", "must be", "is not a", "invalid", "empty", "after end", "bad file mode"}},
 }
 
 // errorCode returns: 1 unrecognized command, 2 stack underflow, 3 wrong type,
@@ -125,13 +125,14 @@ var errorCodes = []struct {
 func errorCode(err error) int {
 	var unknown unknownWordError
 	var path *fs.PathError
+	var link *os.LinkError
 	var database dbError
 	switch {
 	case errors.As(err, &unknown):
 		return 1
 	case errors.As(err, &database):
 		return 10
-	case errors.As(err, &path):
+	case errors.As(err, &path), errors.As(err, &link):
 		return 7
 	case errors.Is(err, errInterrupted), errors.Is(err, errNoInput):
 		return 9

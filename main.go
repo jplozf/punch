@@ -193,7 +193,8 @@ func overridable(name string) bool {
 	_, isConst := constants[name]
 	_, isFunc := mathFuncs[name]
 	_, isNative := nativeWords[name]
-	return isConst || isFunc || isNative || name == "atan2" || name == "edit"
+	_, isVM := vmWords[name]
+	return isConst || isFunc || isNative || isVM || name == "atan2" || name == "edit"
 }
 
 var builtinDocs = map[string]wordDoc{
@@ -319,6 +320,8 @@ type VM struct {
 	fieldWidth  int               // width of the top-of-stack field in the prompt
 	db          *sql.DB           // the open SQLite database, if any
 	dbPath      string
+	files       map[int]*fileHandle // open files, by the number fopen gave
+	nextFile    int
 	readLine    func(prompt string) (string, error) // set by the REPL, for prompt
 	echoLine    string                              // the prompt and input of the current line, kept by cls
 	StateDir    string
@@ -548,7 +551,7 @@ func (vm *VM) PrintHelp() {
 		}
 	}
 
-	categories := []string{"Math", "Logic", "Stack", "Data", "String", "Time", "Sound", "Database", "Control", "System"}
+	categories := []string{"Math", "Logic", "Stack", "Data", "String", "Time", "Sound", "Database", "Files", "Control", "System"}
 	for _, cat := range categories {
 		var names []string
 		for name, doc := range builtinDocs {
@@ -1782,6 +1785,9 @@ func (vm *VM) execToken(tok string) error {
 	if w, ok := nativeWords[tok]; ok {
 		return vm.runNativeWord(tok, w)
 	}
+	if w, ok := vmWords[tok]; ok {
+		return vm.runVMWord(tok, w)
+	}
 	if num, ok := constants[tok]; ok {
 		vm.Push(Value{Kind: KindNumber, Num: num})
 		return nil
@@ -2191,6 +2197,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer vm.CloseDB()
+	defer vm.CloseFiles()
 
 	for _, script := range scripts {
 		if err := vm.EvalFile(script); err != nil {
@@ -2207,7 +2214,8 @@ func main() {
 
 	if len(scripts) == 0 || *interactive {
 		if runREPL(vm) {
-			vm.CloseDB() // exec does not run the deferred close
+			vm.CloseDB() // exec does not run the deferred closes
+			vm.CloseFiles()
 			fmt.Println("Restarting punch...")
 			if err := relaunch(); err != nil {
 				fmt.Fprintf(os.Stderr, "reset failed: %v\n", err)
