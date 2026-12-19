@@ -320,6 +320,7 @@ type VM struct {
 	db          *sql.DB           // the open SQLite database, if any
 	dbPath      string
 	readLine    func(prompt string) (string, error) // set by the REPL, for prompt
+	echoLine    string                              // the prompt and input of the current line, kept by cls
 	StateDir    string
 	StateFile   string
 	InitFile    string
@@ -1699,7 +1700,7 @@ func (vm *VM) execToken(tok string) error {
 		return errors.New(msg.Str)
 	case "cls":
 		vm.midLine = false
-		clearScreen()
+		clearScreen(vm.echoLine)
 		return nil
 	case "reset":
 		if vm.readLine == nil {
@@ -2084,13 +2085,15 @@ func runREPL(vm *VM) (restart bool) {
 
 	var buf strings.Builder
 
+	var shownPrompt string // the prompt of the line being typed, for cls
 	for {
 		if vm.midLine {
 			fmt.Println()
 			vm.midLine = false
 		}
 		if buf.Len() == 0 {
-			rl.SetPrompt(vm.prompt(color))
+			shownPrompt = vm.prompt(color)
+			rl.SetPrompt(shownPrompt)
 		} else {
 			rl.SetPrompt(continuationPrompt(vm.fieldWidth))
 		}
@@ -2137,12 +2140,14 @@ func runREPL(vm *VM) (restart bool) {
 		_ = rl.SaveHistory(flattenForHistory(fullInput))
 		buf.Reset()
 
+		vm.echoLine = shownPrompt + flattenForHistory(fullInput)
 		vm.interrupted.Store(false)
 		if fullInput == "undo" {
 			err = vm.Undo()
 		} else {
 			err = vm.Run(fullInput)
 		}
+		vm.echoLine = ""
 		if vm.midLine {
 			fmt.Println()
 			vm.midLine = false

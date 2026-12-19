@@ -121,7 +121,7 @@ pi 2 *                                  # 6.283185307179586
 
 ## Clearing and restarting
 
-`cls` clears the screen and puts the prompt at the top. The terminal's scrollback is kept, and nothing is printed when the output goes to a file or a pipe.
+`cls` clears the screen but keeps the line you just typed, with its prompt, at the top, so you still see where you were; the new prompt appears just below it. The terminal's scrollback is kept, and nothing is printed when the output goes to a file or a pipe.
 
 `reset` quits punch and starts it again in the same terminal, with the same command-line arguments. Your stack and variables are saved first and restored, as after any quit and relaunch, but `init.rpn` and the libraries it imports are read again. It is the quick way to pick up a library you have just changed with `edit`, or a new build of punch itself: `reset` starts the program file as it is on disk now. It only works at the REPL, and with `-no-state` the new session starts empty.
 
@@ -323,6 +323,33 @@ To load it at every start, copy it to `~/.punch/` and add this line to `~/.punch
 "math.rpn" import
 ```
 
+## Complex numbers
+
+`complex.rpn` adds complex numbers. A complex number is a single item on the stack, the array `[ re im ]`, so it can be stored, passed around and shown like any other value. Load it with `"complex.rpn" import`.
+
+```
+3 4 cplx                                # [ 3 4 ] is 3+4i
+3 4 cplx 1 2 cplx c* c>str              # "-5+10i"
+3 4 cplx cabs                           # 5
+ci ci c*                                # [ -1 0 ]
+-4 r>c csqrt c>str                      # "0+2i"
+1 1 cplx 8 cpowi c>str                  # "16+0i"
+1 2 5 cquad c>str println c>str println # -1-2i and -1+2i, the roots of x^2+2x+5
+0 pi cplx cexp                          # -1, up to a rounding error of 1e-16
+```
+
+| Group | Words |
+|---|---|
+| Building | `cplx` `cre` `cim` `r>c` `ci` |
+| Arithmetic | `c+` `c-` `c*` `c/` `cneg` `cconj` `cinv` |
+| Magnitude and angle | `cabs` `carg` `c>polar` `polar>c` |
+| Functions | `cexp` `cln` `csqrt` `cpow` `cpowi` `csin` `ccos` `ctan` |
+| Equations and text | `cquad` `c>str` |
+
+Angles are in radians, and `csqrt`, `cln` and `cpow` return the principal value. `cpowi` raises to a whole-number power by repeated multiplication, so `1 1 cplx 2 cpowi` is exactly `[ 0 2 ]`; `cpow` takes a complex exponent, and uses `cpowi` by itself when the exponent is a small whole number. `cquad` finds both roots of a quadratic, real or not. Dividing by zero, or taking the logarithm of zero, is an error, and `==` compares two complex numbers.
+
+The results were checked against Go's `math/cmplx` on random values.
+
 ## Astronomy library
 
 `astro.rpn` covers the Sun, the Moon, rise and set times, phases, seasons and coordinates. Load it like `math.rpn`, with `"astro.rpn" import`.
@@ -403,4 +430,4 @@ punch uses [chzyer/readline](https://github.com/chzyer/readline) (MIT) for line 
 
 ## License
 
-punch is released under the MIT License. See the `LICENSE` file.
+punch is released under the MIT License. See the [`LICENSE`](mit.md) file.

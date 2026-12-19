@@ -15,6 +15,11 @@ func TestCls(t *testing.T) {
 	if out := captureOutput(t, func() { _ = vm.Run(`cls`) }); out != "\033[H\033[2J" {
 		t.Errorf("cls wrote %q", out)
 	}
+	// The line being executed, with its prompt, is kept at the top.
+	vm.echoLine = "[00002] 2 \u2bc8 1 2 + cls"
+	if out := captureOutput(t, func() { _ = vm.Run(`cls`) }); out != "\033[H\033[2J[00002] 2 \u2bc8 1 2 + cls\n" {
+		t.Errorf("cls with a line to keep wrote %q", out)
+	}
 	if inline(vm) != "stack: [ 1 2 ]" {
 		t.Errorf("cls must not touch the stack: %s", inline(vm))
 	}

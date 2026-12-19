@@ -19,11 +19,17 @@ var errReset = fmt.Errorf("reset: %w", errExit)
 // stdoutIsTerminal says whether escape codes make sense; tests replace it.
 var stdoutIsTerminal = func() bool { return readline.IsTerminal(int(os.Stdout.Fd())) }
 
-// clearScreen empties the screen and puts the cursor at the top. The
-// scrollback is kept. Nothing is written when output goes to a file or a pipe.
-func clearScreen() {
-	if stdoutIsTerminal() {
-		fmt.Print("\033[H\033[2J")
+// clearScreen empties the screen and puts the cursor at the top, then writes
+// keep, the line being executed, so that it stays in view like the prompt does
+// after Ctrl+L in a shell. The scrollback is kept. Nothing is written when
+// output goes to a file or a pipe.
+func clearScreen(keep string) {
+	if !stdoutIsTerminal() {
+		return
+	}
+	fmt.Print("\033[H\033[2J")
+	if keep != "" {
+		fmt.Println(keep)
 	}
 }
 

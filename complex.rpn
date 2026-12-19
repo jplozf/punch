@@ -1,0 +1,160 @@
+# complex.rpn - complex numbers for punch
+#
+# A complex number is one item on the stack: the array [ re im ].
+#
+#   3 4 cplx            -> [ 3 4 ]          build 3+4i
+#   ci                  -> [ 0 1 ]          the imaginary unit
+#   3 4 cplx 1 2 cplx c*  c>str             "-5+10i"
+#
+# Angles are in radians. Square roots, logarithms and powers return the
+# principal value, like the usual math libraries do.
+# Words starting with "c." are private helpers.
+
+# ---- building and taking apart ----
+{ [ ] rot append swap append } 'cplx sto
+'cplx "( re im -- z ) build the complex number re+im*i" doc
+{ 0 get } 'cre sto    'cre "( z -- re ) real part" doc
+{ 1 get } 'cim sto    'cim "( z -- im ) imaginary part" doc
+{ 0 cplx } 'r>c sto   'r>c "( x -- z ) a real number as a complex number" doc
+{ 0 1 cplx } 'ci sto  'ci "( -- z ) the imaginary unit i" doc
+
+# ---- arithmetic ----
+{ dup cre 0 swap - swap cim 0 swap - cplx } 'cneg sto
+'cneg "( z -- -z )" doc
+{ dup cre swap cim 0 swap - cplx } 'cconj sto
+'cconj "( z -- conj ) complex conjugate" doc
+
+{
+  'c.add.w sto 'c.add.z sto
+  c.add.z cre c.add.w cre +
+  c.add.z cim c.add.w cim +
+  cplx
+  'c.add.w del 'c.add.z del
+} 'c+ sto   'c+ "( z w -- z+w )" doc
+
+{
+  'c.sub.w sto 'c.sub.z sto
+  c.sub.z cre c.sub.w cre -
+  c.sub.z cim c.sub.w cim -
+  cplx
+  'c.sub.w del 'c.sub.z del
+} 'c- sto   'c- "( z w -- z-w )" doc
+
+{
+  'c.mul.w sto 'c.mul.z sto
+  c.mul.z cre c.mul.w cre *   c.mul.z cim c.mul.w cim *   -
+  c.mul.z cre c.mul.w cim *   c.mul.z cim c.mul.w cre *   +
+  cplx
+  'c.mul.w del 'c.mul.z del
+} 'c* sto   'c* "( z w -- z*w )" doc
+
+{
+  'c.div.w sto 'c.div.z sto
+  c.div.w cre dup *   c.div.w cim dup *   +   'c.div.n sto     # |w|^2
+  c.div.z cre c.div.w cre *   c.div.z cim c.div.w cim *   +   c.div.n /
+  c.div.z cim c.div.w cre *   c.div.z cre c.div.w cim *   -   c.div.n /
+  cplx
+  'c.div.w del 'c.div.z del 'c.div.n del
+} 'c/ sto   'c/ "( z w -- z/w ) division by zero is an error" doc
+
+{ 1 0 cplx swap c/ } 'cinv sto   'cinv "( z -- 1/z )" doc
+
+# ---- magnitude and angle ----
+{ dup cre dup * swap cim dup * + sqrt } 'cabs sto
+'cabs "( z -- |z| ) magnitude" doc
+{ dup cim swap cre atan2 } 'carg sto
+'carg "( z -- angle ) argument, from -pi to pi" doc
+{ dup cabs swap carg } 'c>polar sto
+'c>polar "( z -- r angle ) polar form" doc
+{
+  'c.pol.t sto 'c.pol.r sto
+  c.pol.r c.pol.t cos *   c.pol.r c.pol.t sin *   cplx
+  'c.pol.t del 'c.pol.r del
+} 'polar>c sto   'polar>c "( r angle -- z ) from polar form" doc
+
+# ---- exponential, logarithm, roots, powers ----
+{
+  'c.exp.z sto
+  c.exp.z cre exp 'c.exp.m sto
+  c.exp.m c.exp.z cim cos *   c.exp.m c.exp.z cim sin *   cplx
+  'c.exp.z del 'c.exp.m del
+} 'cexp sto   'cexp "( z -- e^z )" doc
+
+{ dup cabs ln swap carg cplx } 'cln sto
+'cln "( z -- ln z ) principal logarithm; z = 0 is an error" doc
+
+{
+  'c.sqrt.z sto
+  c.sqrt.z cabs 'c.sqrt.r sto
+  c.sqrt.r c.sqrt.z cre + 2 /   dup 0 < { drop 0 } if   sqrt     # real part
+  c.sqrt.r c.sqrt.z cre - 2 /   dup 0 < { drop 0 } if   sqrt     # |imaginary part|
+  c.sqrt.z cim 0 < { 0 swap - } if                               # sign of the original
+  cplx
+  'c.sqrt.z del 'c.sqrt.r del
+} 'csqrt sto   'csqrt "( z -- sqrt z ) principal square root" doc
+
+# integer powers by repeated multiplication: exact, no rounding noise
+{
+  'c.pi.n sto
+  c.pi.n 0 < { cinv 0 c.pi.n - 'c.pi.n sto } if
+  'c.pi.z sto
+  1 0 cplx
+  c.pi.n { c.pi.z c* } times
+  'c.pi.n del 'c.pi.z del
+} 'cpowi sto   'cpowi "( z n -- z^n ) n is a whole number" doc
+
+{
+  'c.pow.w sto 'c.pow.z sto
+  c.pow.z cre 0 ==  c.pow.z cim 0 ==  and
+  {
+    c.pow.w cre 0 >  c.pow.w cim 0 ==  and
+    { 0 0 cplx } { "zero to a power that is not positive" fail } ifelse
+  }
+  {
+    c.pow.w cim 0 ==  c.pow.w cre 1 mod 0 ==  and  c.pow.w cre dup * 1000000 <  and
+    { c.pow.z c.pow.w cre cpowi }
+    { c.pow.z cln c.pow.w c* cexp }
+    ifelse
+  } ifelse
+  'c.pow.w del 'c.pow.z del
+} 'cpow sto   'cpow "( z w -- z^w ) w is complex too" doc
+
+# ---- trigonometry ----
+{ dup exp swap 0 swap - exp + 2 / } 'c.cosh sto
+{ dup exp swap 0 swap - exp - 2 / } 'c.sinh sto
+{
+  'c.sin.z sto
+  c.sin.z cre sin c.sin.z cim c.cosh *
+  c.sin.z cre cos c.sin.z cim c.sinh *
+  cplx
+  'c.sin.z del
+} 'csin sto   'csin "( z -- sin z )" doc
+{
+  'c.cos.z sto
+  c.cos.z cre cos c.cos.z cim c.cosh *
+  0 c.cos.z cre sin c.cos.z cim c.sinh * -
+  cplx
+  'c.cos.z del
+} 'ccos sto   'ccos "( z -- cos z )" doc
+{ dup csin swap ccos c/ } 'ctan sto   'ctan "( z -- tan z )" doc
+
+# ---- equations ----
+# Both roots of a x^2 + b x + c = 0, real or complex.
+{
+  'c.q.c sto 'c.q.b sto 'c.q.a sto
+  c.q.b dup *   4 c.q.a * c.q.c *   -   0 cplx csqrt 'c.q.s sto
+  0 c.q.b - 0 cplx 'c.q.m sto
+  c.q.a 2 * 0 cplx 'c.q.d sto
+  c.q.m c.q.s c+ c.q.d c/
+  c.q.m c.q.s c- c.q.d c/
+  'c.q.a del 'c.q.b del 'c.q.c del 'c.q.s del 'c.q.m del 'c.q.d del
+} 'cquad sto   'cquad "( a b c -- z1 z2 ) roots of ax^2+bx+c, a is not 0" doc
+
+# ---- text ----
+{
+  'c.str.z sto
+  c.str.z cre >str
+  c.str.z cim dup 0 < { 0 swap - "-" } { "+" } ifelse
+  swap >str concat "i" concat concat
+  'c.str.z del
+} 'c>str sto   'c>str "( z -- s ) as text, such as \"3-4i\"" doc
