@@ -60,6 +60,8 @@ const (
 type Value struct {
 	Kind    ValueKind        `json:"kind"`
 	Num     float64          `json:"num,omitempty"`
+	Integer bool             `json:"integer,omitempty"` // a number that is also a 64-bit integer
+	Int     int64            `json:"int,omitempty"`
 	Str     string           `json:"str,omitempty"`
 	Bool    bool             `json:"bool,omitempty"`
 	Tokens  []string         `json:"tokens,omitempty"`
@@ -70,6 +72,9 @@ type Value struct {
 func (v Value) String() string {
 	switch v.Kind {
 	case KindNumber:
+		if v.Integer {
+			return strconv.FormatInt(v.Int, 10)
+		}
 		return strconv.FormatFloat(v.Num, 'f', -1, 64)
 	case KindString:
 		return fmt.Sprintf("%q", v.Str)
@@ -137,6 +142,9 @@ func (v *Value) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*v = Value(in.plain)
+	if v.Integer {
+		v.Num = float64(v.Int)
+	}
 	if in.Special != "" {
 		n, err := strconv.ParseFloat(in.Special, 64)
 		if err != nil {
@@ -307,6 +315,8 @@ type persistedState struct {
 	Decimals *int `json:"decimals,omitempty"`
 	// FieldWidth is the width of the top-of-stack field in the prompt.
 	FieldWidth *int `json:"field_width,omitempty"`
+	// Base is the base in which the prompt shows integers.
+	Base *int `json:"base,omitempty"`
 }
 
 // VM holds the stack, variable dictionary, user docstrings, and persistence paths.
@@ -317,6 +327,7 @@ type VM struct {
 	Sources     map[string]string // word -> absolute path of the file that imported it
 	source      string            // file being imported right now, if any
 	decimals    int               // decimals shown in the prompt, -1 for exact
+	base        int               // base in which the prompt shows integers: 2, 10 or 16
 	fieldWidth  int               // width of the top-of-stack field in the prompt
 	db          *sql.DB           // the open SQLite database, if any
 	dbPath      string
@@ -344,6 +355,7 @@ type snapshot struct {
 	src   map[string]string
 	dec   int
 	width int
+	base  int
 }
 
 // Values are never mutated in place, so shallow copies are enough.
@@ -355,6 +367,7 @@ func (vm *VM) snapshot() snapshot {
 		src:   make(map[string]string, len(vm.Sources)),
 		dec:   vm.decimals,
 		width: vm.fieldWidth,
+		base:  vm.base,
 	}
 	for k, v := range vm.Sources {
 		s.src[k] = v
@@ -369,7 +382,7 @@ func (vm *VM) snapshot() snapshot {
 }
 
 func (vm *VM) restore(s snapshot) {
-	vm.Stack, vm.Env, vm.Docs, vm.Sources, vm.decimals, vm.fieldWidth = s.stack, s.env, s.docs, s.src, s.dec, s.width
+	vm.Stack, vm.Env, vm.Docs, vm.Sources, vm.decimals, vm.fieldWidth, vm.base = s.stack, s.env, s.docs, s.src, s.dec, s.width, s.base
 }
 
 // Run evaluates code atomically: on error the stack and variables are rolled back.
@@ -413,6 +426,7 @@ func NewVM(persist bool) (*VM, error) {
 		Docs:        make(map[string]string),
 		Sources:     make(map[string]string),
 		decimals:    defaultDecimals,
+		base:        defaultBase,
 		fieldWidth:  defaultFieldWidth,
 		StateDir:    dir,
 		StateFile:   filepath.Join(dir, "state.json"),
@@ -536,7 +550,7 @@ func (vm *VM) PrintHelp() {
 				return
 			}
 			if val, ok := vm.Env[name]; ok {
-				fmt.Printf("%s  (user %s)\n", name, typeNames[val.Kind])
+				fmt.Printf("%s  (user %s)\n", name, typeName(val))
 				if desc, hasDoc := vm.Docs[name]; hasDoc && desc != "" {
 					fmt.Printf("  %s\n", desc)
 				}
@@ -587,9 +601,9 @@ func (vm *VM) PrintHelp() {
 		for _, name := range groups[src] {
 			val := vm.Env[name]
 			if desc, hasDoc := vm.Docs[name]; hasDoc && desc != "" {
-				fmt.Printf("  %-8s (%s) %s — %s\n", name, typeNames[val.Kind], val.String(), desc)
+				fmt.Printf("  %-8s (%s) %s — %s\n", name, typeName(val), val.String(), desc)
 			} else {
-				fmt.Printf("  %-8s (%s) %s\n", name, typeNames[val.Kind], val.String())
+				fmt.Printf("  %-8s (%s) %s\n", name, typeName(val), val.String())
 			}
 		}
 	}
@@ -846,6 +860,15 @@ func (vm *VM) execToken(tok string) error {
 		return nil
 	}
 
+	// 6a. Integer literals: 0d42, 0b1010, 0x2A
+	if v, ok, err := parseIntegerLiteral(tok); ok {
+		if err != nil {
+			return err
+		}
+		vm.Push(v)
+		return nil
+	}
+
 	// 6. Float / Number literals
 	if num, err := strconv.ParseFloat(tok, 64); err == nil {
 		vm.Push(Value{Kind: KindNumber, Num: num})
@@ -856,11 +879,11 @@ func (vm *VM) execToken(tok string) error {
 	switch tok {
 	// Arithmetic & Math
 	case "+":
-		return vm.binaryNumOp(func(a, b float64) float64 { return a + b })
+		return vm.arith(addInt, func(a, b float64) float64 { return a + b })
 	case "-":
-		return vm.binaryNumOp(func(a, b float64) float64 { return a - b })
+		return vm.arith(subInt, func(a, b float64) float64 { return a - b })
 	case "*":
-		return vm.binaryNumOp(func(a, b float64) float64 { return a * b })
+		return vm.arith(mulInt, func(a, b float64) float64 { return a * b })
 	case "/":
 		if err := vm.checkTop("division by zero", func(x float64) bool { return x == 0 }); err != nil {
 			return err
@@ -870,9 +893,9 @@ func (vm *VM) execToken(tok string) error {
 		if err := vm.checkTop("modulo by zero", func(x float64) bool { return x == 0 }); err != nil {
 			return err
 		}
-		return vm.binaryNumOp(math.Mod)
+		return vm.arith(modInt, math.Mod)
 	case "pow":
-		return vm.binaryNumOp(math.Pow)
+		return vm.arith(powInt, math.Pow)
 	case "sqrt":
 		if err := vm.checkTop("sqrt of a negative number", func(x float64) bool { return x < 0 }); err != nil {
 			return err
@@ -1317,13 +1340,13 @@ func (vm *VM) execToken(tok string) error {
 
 	// Comparisons
 	case "<":
-		return vm.compareNumOp(func(a, b float64) bool { return a < b })
+		return vm.compareNumOp(func(a, b float64) bool { return a < b }, func(a, b int64) bool { return a < b })
 	case "<=":
-		return vm.compareNumOp(func(a, b float64) bool { return a <= b })
+		return vm.compareNumOp(func(a, b float64) bool { return a <= b }, func(a, b int64) bool { return a <= b })
 	case ">":
-		return vm.compareNumOp(func(a, b float64) bool { return a > b })
+		return vm.compareNumOp(func(a, b float64) bool { return a > b }, func(a, b int64) bool { return a > b })
 	case ">=":
-		return vm.compareNumOp(func(a, b float64) bool { return a >= b })
+		return vm.compareNumOp(func(a, b float64) bool { return a >= b }, func(a, b int64) bool { return a >= b })
 	case "==":
 		return vm.equalityOp(true)
 	case "!=":
@@ -1886,7 +1909,7 @@ func (vm *VM) binaryNumOp(fn func(a, b float64) float64) error {
 	return nil
 }
 
-func (vm *VM) compareNumOp(fn func(a, b float64) bool) error {
+func (vm *VM) compareNumOp(fn func(a, b float64) bool, intFn func(a, b int64) bool) error {
 	b, err := vm.Pop()
 	if err != nil {
 		return err
@@ -1897,6 +1920,10 @@ func (vm *VM) compareNumOp(fn func(a, b float64) bool) error {
 	}
 	if a.Kind != KindNumber || b.Kind != KindNumber {
 		return fmt.Errorf("comparison requires two numbers")
+	}
+	if a.Integer && b.Integer {
+		vm.Push(Value{Kind: KindBool, Bool: intFn(a.Int, b.Int)}) // exact, even beyond 2^53
+		return nil
 	}
 	vm.Push(Value{Kind: KindBool, Bool: fn(a.Num, b.Num)})
 	return nil
@@ -1934,7 +1961,7 @@ func (vm *VM) equalityOp(wantEqual bool) error {
 	var eq bool
 	switch a.Kind {
 	case KindNumber:
-		eq = a.Num == b.Num
+		eq = numbersEqual(a, b)
 	case KindString, KindSymbol:
 		eq = a.Str == b.Str
 	case KindBool:
@@ -1966,6 +1993,9 @@ func (vm *VM) SaveState() error {
 	}
 	if vm.fieldWidth != defaultFieldWidth {
 		state.FieldWidth = &vm.fieldWidth
+	}
+	if vm.base != defaultBase {
+		state.Base = &vm.base
 	}
 	data, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
@@ -2021,6 +2051,9 @@ func (vm *VM) LoadState() error {
 	}
 	if w := state.FieldWidth; w != nil && *w >= minFieldWidth && *w <= maxFieldWidth {
 		vm.fieldWidth = *w
+	}
+	if b := state.Base; b != nil && (*b == 2 || *b == 10 || *b == 16) {
+		vm.base = *b
 	}
 	return nil
 }

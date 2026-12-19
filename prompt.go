@@ -66,7 +66,8 @@ func checkVarName(name string) error {
 	if _, builtin := builtinDocs[name]; builtin && !overridable(name) {
 		return fmt.Errorf("cannot redefine built-in word %q", name)
 	}
-	if _, err := strconv.ParseFloat(name, 64); err == nil {
+	_, isLiteral, _ := parseIntegerLiteral(name)
+	if _, err := strconv.ParseFloat(name, 64); err == nil || isLiteral {
 		return fmt.Errorf("%q reads as a number and cannot be a variable name", name)
 	}
 	return nil

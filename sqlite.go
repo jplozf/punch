@@ -145,7 +145,9 @@ func bindArgs(params Value) ([]any, error) {
 	for i, v := range params.Items {
 		switch v.Kind {
 		case KindNumber:
-			if v.Num == math.Trunc(v.Num) && math.Abs(v.Num) < 1<<53 {
+			if v.Integer {
+				args[i] = v.Int
+			} else if v.Num == math.Trunc(v.Num) && math.Abs(v.Num) < 1<<53 {
 				args[i] = int64(v.Num) // whole numbers stay integers in the database
 			} else {
 				args[i] = v.Num
@@ -155,7 +157,7 @@ func bindArgs(params Value) ([]any, error) {
 		case KindBool:
 			args[i] = map[bool]int64{false: 0, true: 1}[v.Bool]
 		default:
-			return nil, fmt.Errorf("cannot bind a %s to an SQL parameter", typeNames[v.Kind])
+			return nil, fmt.Errorf("cannot bind a %s to an SQL parameter", typeName(v))
 		}
 	}
 	return args, nil

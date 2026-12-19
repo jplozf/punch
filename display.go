@@ -72,9 +72,11 @@ func formatNumber(n float64, decimals int) string {
 
 // formatTop renders the value shown in the prompt, cut with … if it does not
 // fit in width characters.
-func formatTop(v Value, decimals, width int) string {
+func formatTop(v Value, decimals, width, base int) string {
 	var s string
-	if v.Kind == KindNumber {
+	if v.Kind == KindNumber && v.Integer {
+		s = formatInt(v.Int, base)
+	} else if v.Kind == KindNumber {
 		s = formatNumber(v.Num, decimals)
 	} else {
 		s = flattenForHistory(v.String())
@@ -89,7 +91,7 @@ func formatTop(v Value, decimals, width int) string {
 func (vm *VM) prompt(color bool) string {
 	top := ""
 	if n := len(vm.Stack); n > 0 {
-		top = formatTop(vm.Stack[n-1], vm.decimals, vm.fieldWidth)
+		top = formatTop(vm.Stack[n-1], vm.decimals, vm.fieldWidth, vm.base)
 	}
 	return fmt.Sprintf("%s %s %s ",
 		paint(color, colorGray, fmt.Sprintf("[%05d]", len(vm.Stack))),
@@ -112,12 +114,12 @@ var errorCodes = []struct {
 	fragments []string
 }{
 	{2, []string{"stack underflow"}},
-	{6, []string{"unclosed", "unexpected", "unterminated", "bad string", "bad JSON"}},
+	{6, []string{"unclosed", "unexpected", "unterminated", "bad string", "bad JSON", "bad number"}},
 	{8, []string{"limit"}},
 	{5, []string{"undefined variable", "not found", "cannot redefine", "cannot be a variable", "ambiguous"}},
 	{7, []string{"no editor", "editor failed", "no audio player", "audio player failed", "file handle", "end of file", "not open for"}},
 	{3, []string{"expects", "requires", "must leave", "must return", "cannot store", "cannot bind"}},
-	{4, []string{"by zero", "negative", "needs", "out of range", "must be", "is not a", "invalid", "empty", "after end", "bad file mode"}},
+	{4, []string{"by zero", "negative", "needs", "out of range", "must be", "is not a", "invalid", "empty", "after end", "bad file mode", "overflow"}},
 }
 
 // errorCode returns: 1 unrecognized command, 2 stack underflow, 3 wrong type,

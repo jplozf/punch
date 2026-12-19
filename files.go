@@ -294,7 +294,7 @@ func dataBytes(h *fileHandle, v Value) ([]byte, error) {
 	case v.Kind == KindArray:
 		return nil, fmt.Errorf("fwrite: a text file takes a string; open it with binary to write an array of bytes")
 	}
-	return nil, fmt.Errorf("fwrite expects a string, or an array of bytes for a binary file, not a %s", typeNames[v.Kind])
+	return nil, fmt.Errorf("fwrite expects a string, or an array of bytes for a binary file, not a %s", typeName(v))
 }
 
 func (h *fileHandle) write(data []byte) error {

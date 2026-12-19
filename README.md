@@ -119,6 +119,42 @@ pi 2 *                                  # 6.283185307179586
 "world" "hello, %v!" format println     # prints hello, world!
 ```
 
+## Integers, binary and hexadecimal
+
+Plain numbers are 64-bit floats. A number written with a prefix is an exact 64-bit integer:
+
+```
+0d42                                    # decimal integer 42
+0b1010_0101                             # binary, 165 (an _ may separate digits)
+0xDEAD_BEEF                             # hexadecimal, 3735928559
+-0x10                                   # -16: the sign goes before the prefix
+```
+
+Integers go from -9223372036854775808 to 9223372036854775807. A malformed literal such as `0b102` or `0xZZ` is a syntax error (`E0006`), not an unknown word.
+
+An integer is also a number, so every word that takes a number takes an integer. When both operands of `+`, `-`, `*`, `mod` and `pow` are integers the result is an exact integer, even beyond 2^53 where floats start to round, and an overflow is an error instead of a silent wrap-around:
+
+```
+0d9007199254740993 0d1 +                # 9007199254740994, exact
+0x7FFFFFFFFFFFFFFF 0d1 +                # E0004: integer overflow
+0d2 0d62 pow                            # 4611686018427387904
+```
+
+**An integer combined with a plain number gives a float**, as does `/`, which always divides as floats. So write both operands as integers to stay exact: `0x7FFFFFFFFFFFFFFF 1 +` is a float, `... 0d1 +` is not. Comparing is exact too, and `0d5 5 ==` is true.
+
+| Word | What it does |
+|---|---|
+| `>int` | `3.7 >int` is the integer 3 (the decimals are cut off); also reads strings such as `"0x2A"` |
+| `>float` | turns an integer into a float |
+| `>hex`, `>bin` | a whole number as text: `255 >hex` is `"0xFF"`, `10 >bin` is `"0b1010"` |
+| `>num` | also reads prefixed strings: `"0xFF" >num` is the integer 255 |
+| `div` | integer division, `0d17 0d5 div` is 3; `mod` gives the rest, with the sign of the first number |
+| `band`, `bor`, `bxor`, `bnot` | bitwise and, or, exclusive or, not |
+| `shl`, `shr` | shift by 0 to 63 bits; `shr` keeps the sign, and `shl` is an error if bits would be lost |
+| `base` | `16 base` shows integers in the prompt in hexadecimal, `2 base` in binary, `10 base` as usual; `base?` pushes the current base |
+
+The bitwise words, `div` and `>hex` also accept floats that are whole numbers, and always give integers. `base` only changes the prompt, like `decimals`, and is saved with your session. Floats are always shown in decimal, and `show`, `print` and `.s` always write integers in decimal. Integers are saved exactly with your session and written exactly by `>json` and `write-json`, and they are passed to SQLite as integers. Reading a number back from JSON or a database gives a float.
+
 ## Clearing and restarting
 
 `cls` clears the screen but keeps the line you just typed, with its prompt, at the top, so you still see where you were; the new prompt appears just below it. The terminal's scrollback is kept, and nothing is printed when the output goes to a file or a pipe.
@@ -144,6 +180,7 @@ The question takes the place of the top value and the depth, and a colon replace
 
 ```
 3.5 type                                # "float"
+0x2A type                               # "integer"
 "hi" type                               # "string"
 1 2 < type                              # "boolean"
 { dup * } type                          # "code"
@@ -152,7 +189,7 @@ The question takes the place of the top value and the depth, and a colon replace
 'x type                                 # "symbol"
 ```
 
-All numbers are floating point, so `3 type` is `"float"` too.
+A number is a float unless it is written with a `0d`, `0b` or `0x` prefix (see Integers above), so `3 type` is `"float"` and `0d3 type` is `"integer"`.
 
 ## Strings
 
@@ -440,7 +477,7 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 
 | Category | Words |
 |---|---|
-| Math | `+` `-` `*` `/` `mod` `pow` `sqrt` `sin` `cos` `tan` `asin` `acos` `atan` `atan2` `exp` `ln` `log` `log2` `pi` `e` `rnd` `rnd-int` |
+| Math | `+` `-` `*` `/` `mod` `pow` `sqrt` `sin` `cos` `div` `band` `bor` `bxor` `bnot` `shl` `shr` `>int` `>float` `>hex` `>bin` `tan` `asin` `acos` `atan` `atan2` `exp` `ln` `log` `log2` `pi` `e` `rnd` `rnd-int` |
 | Logic | `<` `<=` `>` `>=` `==` `!=` `and` `or` `not` `true` `false` |
 | Stack | `.s` `show` `dup` `drop` `swap` `over` `rot` `pick` `depth` `clear` |
 | Data | `type` `concat` `len` `get` `set` `append` `head` `tail` `range` `dict` `dget` `dset` `has` `keys` |
@@ -451,7 +488,7 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 | Sound | `beep` `tone` |
 | Database | `db-open` `db-new` `db-close` `db-path` `db-query` `db-exec` |
 | Control | `exec` `if` `ifelse` `times` `while` `each` `map` `filter` `reduce` |
-| System | `sto` `rcl` `prompt` `fail` `cls` `reset` `see` `del` `imports` `forget` `doc` `vars` `print` `println` `format` `import` `help` `undo` `decimals` `decimals?` `fieldwidth` `fieldwidth?` `version` `exit` `quit` `bye` |
+| System | `sto` `rcl` `prompt` `fail` `base` `base?` `cls` `reset` `see` `del` `imports` `forget` `doc` `vars` `print` `println` `format` `import` `help` `undo` `decimals` `decimals?` `fieldwidth` `fieldwidth?` `version` `exit` `quit` `bye` |
 
 Angles are in radians. To convert from degrees: `pi * 180 /`. `log` is base 10.
 

@@ -99,7 +99,11 @@ var stringWords = map[string]nativeWord{
 		return str(a[0].Display()), nil
 	}},
 	">num": {"( s -- n )", "Parse a string as a number", "s", func(a []Value) (Value, error) {
-		n, err := strconv.ParseFloat(strings.TrimSpace(a[0].Str), 64)
+		text := strings.TrimSpace(a[0].Str)
+		if lit, ok, err := parseIntegerLiteral(text); ok {
+			return lit, err
+		}
+		n, err := strconv.ParseFloat(text, 64)
 		if err != nil {
 			return Value{}, fmt.Errorf("%q is not a number", a[0].Str)
 		}

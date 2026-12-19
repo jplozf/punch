@@ -43,6 +43,9 @@ func pathError(op, path, msg string) error {
 func toJSON(v Value) (any, error) {
 	switch v.Kind {
 	case KindNumber:
+		if v.Integer {
+			return v.Int, nil
+		}
 		if math.IsNaN(v.Num) || math.IsInf(v.Num, 0) {
 			return nil, fmt.Errorf("cannot store %v in JSON", v.Num)
 		}

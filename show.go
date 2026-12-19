@@ -34,6 +34,9 @@ func formatFull(v Value, width int) string {
 	limit := width - 1 // keep the last column free so the terminal does not wrap early
 	switch v.Kind {
 	case KindNumber:
+		if v.Integer {
+			return v.String()
+		}
 		return showNumber(v.Num)
 	case KindBlock:
 		if text := v.String(); len(text) <= limit {
@@ -95,8 +98,8 @@ var typeNames = map[ValueKind]string{
 
 func init() {
 	register("Data", map[string]nativeWord{
-		"type": {"( x -- s )", "Type of the top item: float, string, boolean, code, symbol, array or dict", "?", func(a []Value) (Value, error) {
-			return str(typeNames[a[0].Kind]), nil
+		"type": {"( x -- s )", "Type of the top item: float, integer, string, boolean, code, symbol, array or dict", "?", func(a []Value) (Value, error) {
+			return str(typeName(a[0])), nil
 		}},
 	})
 	register("Stack", map[string]nativeWord{

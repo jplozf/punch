@@ -30,3 +30,4 @@ X cls
 X complex.rpn library
 X file handling words
 X cp and mv words
+X 0d, 0b and 0x prefix for integers, binary and hexadecimal 
