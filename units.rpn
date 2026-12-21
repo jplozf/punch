@@ -1,0 +1,220 @@
+# units.rpn - conversions between units, and sexagesimal angles and times
+#
+#   12.5822 deg>dms          -> 12 34 55.92        degrees, minutes, seconds
+#   12 34 55.92 dms>deg      -> 12.5822
+#   12.5822 2 deg>dms$       -> "12°34'55.92\""     as text, 2 decimals of seconds
+#   "12:34:55.92" hms$>h     -> 12.5822            text to decimal hours or degrees
+#   18.6 h>deg               -> 279                hours of right ascension to degrees
+#   100 "C" "F" convert      -> 212                units, see: units
+#
+# Words starting with "u." are private helpers.
+
+# ---- helpers ----
+{ dup dup 1 mod - swap over < { 1 - } if } 'u.floor sto
+{ dup 0 < { 0 swap - } if } 'u.abs sto
+
+# A time or an angle split into d m s. It is counted in whole units of 1/k
+# second, so that all the arithmetic is exact and no noise creeps into the
+# seconds: ( t k -- d m s ) with t >= 0 a whole number of 1/k seconds.
+{
+  'u.sp.k sto 'u.sp.t sto
+  u.sp.k 3600 * 'u.sp.h sto
+  u.sp.k 60 * 'u.sp.q sto
+  u.sp.t u.sp.h / u.floor 'u.sp.d sto
+  u.sp.t u.sp.d u.sp.h * - 'u.sp.r sto
+  u.sp.r u.sp.q / u.floor 'u.sp.m sto
+  u.sp.d u.sp.m u.sp.r u.sp.m u.sp.q * - u.sp.k /
+  'u.sp.k del 'u.sp.t del 'u.sp.h del 'u.sp.q del 'u.sp.d del 'u.sp.r del 'u.sp.m del
+} 'u.split sto
+
+# x >= 0 with n decimals, always: ( x n -- "12.50" )
+{
+  'u.fx.n sto
+  10 u.fx.n pow 'u.fx.p sto
+  u.fx.p * 0.5 + u.floor u.fx.p / >str 'u.fx.s sto
+  u.fx.n 0 > {
+    u.fx.s "." contains not { u.fx.s "." concat 'u.fx.s sto } if
+    u.fx.s  "0" u.fx.n u.fx.s len u.fx.s "." find - 1 - -  repeat  concat 'u.fx.s sto
+  } if
+  u.fx.s
+  'u.fx.n del 'u.fx.p del 'u.fx.s del
+} 'u.fixed sto
+
+# ---- degrees, minutes, seconds (and hours, minutes, seconds) ----
+# The sign belongs to the first component that is not zero.
+{
+  'u.ds.s sto 'u.ds.m sto 'u.ds.d sto
+  u.ds.d 0 != { u.ds.d 0 < } { u.ds.m 0 != { u.ds.m 0 < } { u.ds.s 0 < } ifelse } ifelse 'u.ds.neg sto
+  u.ds.d u.abs  u.ds.m u.abs 60 / +  u.ds.s u.abs 3600 / +
+  u.ds.neg { 0 swap - } if
+  'u.ds.d del 'u.ds.m del 'u.ds.s del 'u.ds.neg del
+} 'dms>deg sto
+'dms>deg "( d m s -- deg ) the sign is that of the first non-zero part: 0 -30 0 is -0.5" doc
+
+{
+  dup 0 < 'u.dd.neg sto
+  u.abs 3600 * 1000000000 * 0.5 + u.floor 1000000000 u.split
+  'u.dd.s sto 'u.dd.m sto 'u.dd.d sto
+  u.dd.neg {
+    u.dd.d 0 != { 0 u.dd.d - 'u.dd.d sto }
+    { u.dd.m 0 != { 0 u.dd.m - 'u.dd.m sto } { 0 u.dd.s - 'u.dd.s sto } ifelse }
+    ifelse
+  } if
+  u.dd.d u.dd.m u.dd.s
+  'u.dd.d del 'u.dd.m del 'u.dd.s del 'u.dd.neg del
+} 'deg>dms sto
+'deg>dms "( deg -- d m s ) minutes and seconds are never negative; -0.5 is 0 -30 0" doc
+
+{ dms>deg } 'hms>h sto
+'hms>h "( h m s -- hours ) same as dms>deg" doc
+{ deg>dms } 'h>hms sto
+'h>hms "( hours -- h m s ) same as deg>dms" doc
+{ 15 * } 'h>deg sto   'h>deg "( hours -- deg ) 1 hour of right ascension is 15 degrees" doc
+{ 15 / } 'deg>h sto   'deg>h "( deg -- hours )" doc
+
+# ---- as text ----
+# ( x n "u1" "u2" "u3" -- s ): rounds the seconds to n decimals first, so that
+# 59.999 seconds becomes the next minute instead of 60.00
+{
+  'u.fm.u3 sto 'u.fm.u2 sto 'u.fm.u1 sto 'u.fm.n sto
+  u.fm.n 0 < u.fm.n 9 > or u.fm.n 1 mod 0 != or { "the number of decimals must be a whole number from 0 to 9" fail } if
+  dup 0 < 'u.fm.neg sto
+  u.abs 3600 * 10 u.fm.n pow * 0.5 + u.floor 'u.fm.t sto
+  u.fm.t 10 u.fm.n pow u.split 'u.fm.s sto 'u.fm.m sto 'u.fm.d sto
+  u.fm.neg u.fm.t 0 != and { "-" } { "" } ifelse
+  u.fm.d >str concat  u.fm.u1 concat
+  u.fm.m 10 < { "0" } { "" } ifelse concat  u.fm.m >str concat  u.fm.u2 concat
+  u.fm.s 10 < { "0" } { "" } ifelse concat  u.fm.s u.fm.n u.fixed concat  u.fm.u3 concat
+  'u.fm.u1 del 'u.fm.u2 del 'u.fm.u3 del 'u.fm.n del 'u.fm.neg del 'u.fm.t del 'u.fm.s del 'u.fm.m del 'u.fm.d del
+} 'u.fmt sto
+
+{ "°" "'" "\"" u.fmt } 'deg>dms$ sto
+'deg>dms$ "( deg n -- s ) such as 12°34'55.92\" with n decimals of seconds" doc
+{ "h" "m" "s" u.fmt } 'h>hms$ sto
+'h>hms$ "( hours n -- s ) such as 12h34m55.92s with n decimals of seconds" doc
+
+# Reads 12°34'55.92", 12d34m55.92s, 12h34m55.92s, 12:34:55.92, 12 34 55.92, 12:34, -0:30 ...
+{
+  'u.pa.s sto
+  u.pa.s trim "-" starts 'u.pa.neg sto
+  [ "-" "+" "°" "º" "'" "\"" "′" "″" "d" "m" "s" "h" ":" ] {
+    'u.pa.c sto  u.pa.s u.pa.c " " replace 'u.pa.s sto
+  } each
+  u.pa.s trim " " split { len 0 > } filter { >num } map 'u.pa.a sto
+  u.pa.a len 0 == { "no number in " u.pa.s concat fail } if
+  u.pa.a len 3 > { "too many parts in the angle or time" fail } if
+  u.pa.a 0 append 0 append 0 append 'u.pa.a sto
+  u.pa.a 0 get u.pa.a 1 get u.pa.a 2 get dms>deg
+  u.pa.neg { 0 swap - } if
+  'u.pa.s del 'u.pa.neg del 'u.pa.c del 'u.pa.a del
+} 'dms$>deg sto
+'dms$>deg "( s -- deg ) reads text such as 12°34'55.92\", 12:34:55.92 or -0:30" doc
+{ dms$>deg } 'hms$>h sto
+'hms$>h "( s -- hours ) same as dms$>deg" doc
+
+# ---- units ----
+# Every unit is a name with the kind of quantity it measures, a factor to the
+# base unit of that kind and an offset (only temperatures have one):
+#   base = (value + offset) * factor
+{:} 'u.units sto
+
+{
+  'u.a1.o sto 'u.a1.f sto 'u.a1.c sto 'u.a1.n sto
+  u.units u.a1.n [ ] u.a1.c append u.a1.f append u.a1.o append dset 'u.units sto
+  'u.a1.o del 'u.a1.f del 'u.a1.c del 'u.a1.n del
+} 'u.add1 sto
+
+# ( [ "name" factor "name" factor ... ] "kind" -- )
+{
+  'u.ad.cat sto 'u.ad.l sto
+  0 u.ad.l len 2 / range {
+    'u.ad.k sto
+    u.ad.l u.ad.k 2 * get  u.ad.cat  u.ad.l u.ad.k 2 * 1 + get  0  u.add1
+  } each
+  'u.ad.cat del 'u.ad.l del 'u.ad.k del
+} 'u.adds sto
+
+[ "deg" 1  "°" 1  "rad" 180 pi /  "grad" 0.9  "turn" 360  "arcmin" 1 60 /  "'" 1 60 /
+  "arcsec" 1 3600 /  "\"" 1 3600 /  "mas" 1 3600000 / ] "angle" u.adds
+[ "m" 1  "km" 1000  "cm" 0.01  "mm" 0.001  "um" 1e-6  "µm" 1e-6  "nm" 1e-9  "pm" 1e-12
+  "in" 0.0254  "ft" 0.3048  "yd" 0.9144  "mi" 1609.344  "nmi" 1852
+  "au" 149597870700  "ly" 9460730472580800  "pc" 30856775814913673 ] "length" u.adds
+[ "kg" 1  "g" 0.001  "mg" 1e-6  "ug" 1e-9  "t" 1000  "lb" 0.45359237  "oz" 0.028349523125
+  "st" 6.35029318  "ct" 0.0002 ] "mass" u.adds
+[ "s" 1  "ms" 0.001  "us" 1e-6  "µs" 1e-6  "ns" 1e-9  "min" 60  "h" 3600  "d" 86400  "wk" 604800
+  "yr" 31557600 ] "time" u.adds
+[ "m2" 1  "cm2" 0.0001  "mm2" 1e-6  "km2" 1000000  "ha" 10000  "in2" 0.00064516  "ft2" 0.09290304
+  "yd2" 0.83612736  "ac" 4046.8564224  "mi2" 2589988.110336 ] "area" u.adds
+[ "m3" 1  "L" 0.001  "mL" 1e-6  "cm3" 1e-6  "in3" 1.6387064e-5  "ft3" 0.028316846592
+  "gal" 0.003785411784  "qt" 0.000946352946  "pt" 0.000473176473  "cup" 0.0002365882365
+  "floz" 2.95735295625e-5  "tbsp" 1.478676478125e-5  "tsp" 4.92892159375e-6
+  "igal" 0.00454609 ] "volume" u.adds
+[ "m/s" 1  "km/h" 1 3.6 /  "mph" 0.44704  "kn" 1852 3600 /  "ft/s" 0.3048  "c" 299792458 ] "speed" u.adds
+[ "Pa" 1  "hPa" 100  "kPa" 1000  "MPa" 1000000  "bar" 100000  "mbar" 100  "atm" 101325
+  "mmHg" 133.322387415  "torr" 101325 760 /  "psi" 6894.757293168361  "inHg" 25.4 133.322387415 * ] "pressure" u.adds
+[ "J" 1  "kJ" 1000  "MJ" 1000000  "cal" 4.184  "kcal" 4184  "Wh" 3600  "kWh" 3600000
+  "eV" 1.602176634e-19  "BTU" 1055.05585262  "erg" 1e-7 ] "energy" u.adds
+[ "W" 1  "kW" 1000  "MW" 1000000  "hp" 745.6998715822702  "PS" 735.49875  "BTU/h" 1055.05585262 3600 / ] "power" u.adds
+[ "N" 1  "kN" 1000  "lbf" 4.4482216152605  "kgf" 9.80665  "dyn" 1e-5 ] "force" u.adds
+[ "Hz" 1  "kHz" 1000  "MHz" 1000000  "GHz" 1000000000  "rpm" 1 60 / ] "frequency" u.adds
+[ "B" 1  "kB" 1000  "MB" 1000000  "GB" 1000000000  "TB" 1000000000000  "KiB" 1024  "MiB" 1048576
+  "GiB" 1073741824  "TiB" 1099511627776  "bit" 0.125 ] "data" u.adds
+"K" "temperature" 1 0 u.add1
+"C" "temperature" 1 273.15 u.add1
+"degC" "temperature" 1 273.15 u.add1
+"F" "temperature" 5 9 / 459.67 u.add1
+"degF" "temperature" 5 9 / 459.67 u.add1
+"R" "temperature" 5 9 / 0 u.add1
+
+# The entry of a unit: [ kind factor offset ]
+{
+  'u.lk.n sto
+  u.units u.lk.n has not { "unknown unit: " u.lk.n concat "  (see units)" concat fail } if
+  u.units u.lk.n dget
+  'u.lk.n del
+} 'u.lookup sto
+
+# ( x ref -- x' ) x rounded to 14 significant digits of ref, which wipes out the
+# noise of floating-point arithmetic. A difference such as 273.15000000000003 -
+# 273.15 is noise relative to 273, not to itself, so ref is the larger operand.
+{
+  u.abs 'u.sg.r sto
+  u.sg.r 0 != {
+    13 u.sg.r log u.floor - 'u.sg.k sto
+    10 u.sg.k pow 'u.sg.p sto
+    u.sg.p 1e300 < u.sg.p 1e-300 > and {
+      u.sg.p * 0.5 + u.floor u.sg.p /
+    } if
+    'u.sg.k del 'u.sg.p del
+  } if
+  'u.sg.r del
+} 'u.sigref sto
+{ over over < { swap } if drop } 'u.max sto
+
+{
+  'u.cv.to sto 'u.cv.from sto 'u.cv.v sto
+  u.cv.from u.lookup 'u.cv.a sto
+  u.cv.to u.lookup 'u.cv.b sto
+  u.cv.a 0 get u.cv.b 0 get != {
+    "cannot convert " u.cv.a 0 get concat " to " concat u.cv.b 0 get concat fail
+  } if
+  u.cv.v u.cv.a 2 get +  u.cv.a 1 get *             # in the base unit
+  u.cv.b 1 get / 'u.cv.x sto                          # in the target unit, before its offset
+  u.cv.x u.cv.b 2 get -
+  u.cv.x u.abs u.cv.b 2 get u.abs u.max u.sigref
+  'u.cv.x del 'u.cv.v del 'u.cv.from del 'u.cv.to del 'u.cv.a del 'u.cv.b del
+} 'convert sto
+'convert "( value \"from\" \"to\" -- value' ) convert between units of the same kind; 14 significant digits" doc
+
+# Prints the units that convert knows, by kind.
+{
+  [ "angle" "length" "mass" "time" "area" "volume" "speed" "pressure" "energy" "power" "force"
+    "frequency" "data" "temperature" ] {
+    'u.ls.c sto
+    u.ls.c ": " concat
+    u.units keys { 'u.ls.k sto u.units u.ls.k dget 0 get u.ls.c == } filter " " join concat
+    println
+  } each
+  'u.ls.c del 'u.ls.k del
+} 'units sto
+'units "( -- ) list the units that convert knows, by kind" doc

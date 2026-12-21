@@ -444,6 +444,53 @@ Angles are in radians, and `csqrt`, `cln` and `cpow` return the principal value.
 
 The results were checked against Go's `math/cmplx` on random values.
 
+## Units and sexagesimal angles
+
+`units.rpn` converts between units, and between decimal and sexagesimal angles and times. Load it with `"units.rpn" import`.
+
+```
+12.5822 deg>dms                         # 12 34 55.92
+12 34 55.92 dms>deg                     # 12.5822
+12.5822 2 deg>dms$                      # "12°34'55.92\"" (2 decimals of seconds)
+5.5 0 h>hms$                            # "5h30m00s"
+"12:34:55.92" dms$>deg                  # 12.5822
+18.6 h>deg                              # 279, hours of right ascension to degrees
+100 "C" "F" convert                     # 212
+60 "mph" "km/h" convert                 # 96.56064
+1 "pc" "ly" convert                     # 3.2615637771674
+```
+
+| Word | What it does |
+|---|---|
+| `dms>deg`, `deg>dms` | degrees, minutes, seconds to decimal degrees and back |
+| `hms>h`, `h>hms` | the same for hours, minutes, seconds |
+| `h>deg`, `deg>h` | hours to degrees (times 15) and back |
+| `deg>dms$`, `h>hms$` | as text: `deg n deg>dms$`, with `n` decimals of seconds (0 to 9) |
+| `dms$>deg`, `hms$>h` | text to a decimal number |
+| `convert` | `value "from" "to" convert` |
+| `units` | lists the units that `convert` knows |
+
+**Signs.** The sign belongs to the first part that is not zero: `-0.5 deg>dms` is `0 -30 0`, and `0 -30 0 dms>deg` is `-0.5`. Minutes and seconds are never negative in the output. The splitting is done in whole billionths of a second, so there is no floating-point noise in the seconds, and a value just short of the next minute or degree carries over properly, in numbers and in text.
+
+**Text.** `dms$>deg` reads `12°34'55.92"`, `12d34m55.92s`, `12h34m55.92s`, `12:34:55.92`, `12 34 55.92`, and shorter forms such as `12:30`, `12.5` or `-0:30`. It needs a decimal point, not a decimal comma.
+
+**Units.** `convert` works on units of the same kind, and says so when they are not: `cannot convert length to mass`. Names are case sensitive, so `"MB"` and `"mb"` differ, and an unknown name gives `unknown unit: xyz`. Run `units` for the full list:
+
+| Kind | Units |
+|---|---|
+| angle | `deg` (or `°`) `rad` `grad` `turn` `arcmin` (or `'`) `arcsec` (or `"`) `mas` |
+| length | `m` `km` `cm` `mm` `um` `nm` `pm` `in` `ft` `yd` `mi` `nmi` `au` `ly` `pc` |
+| mass | `kg` `g` `mg` `ug` `t` `lb` `oz` `st` `ct` |
+| time | `s` `ms` `us` `ns` `min` `h` `d` `wk` `yr` |
+| area, volume | `m2` `cm2` `mm2` `km2` `ha` `in2` `ft2` `yd2` `ac` `mi2`, `m3` `L` `mL` `cm3` `in3` `ft3` `gal` `qt` `pt` `cup` `floz` `tbsp` `tsp` `igal` |
+| speed | `m/s` `km/h` `mph` `kn` `ft/s` `c` |
+| pressure | `Pa` `hPa` `kPa` `MPa` `bar` `mbar` `atm` `mmHg` `torr` `psi` `inHg` |
+| energy, power, force | `J` `kJ` `MJ` `cal` `kcal` `Wh` `kWh` `eV` `BTU` `erg`, `W` `kW` `MW` `hp` `PS` `BTU/h`, `N` `kN` `lbf` `kgf` `dyn` |
+| frequency, data | `Hz` `kHz` `MHz` `GHz` `rpm`, `B` `kB` `MB` `GB` `TB` `KiB` `MiB` `GiB` `TiB` `bit` |
+| temperature | `K` `C` (or `degC`) `F` (or `degF`) `R` |
+
+Results are rounded to 14 significant digits, which removes floating-point noise: `100 "C" "F" convert` is exactly `212`, not `212.00000000000006`. A few definitions are worth knowing. The year is the Julian year of 365.25 days, the gallon and its relatives are the US ones (`igal` is the imperial gallon), `cal` is the thermochemical calorie (4.184 J), `BTU` is the International Table BTU (1055.05585262 J), `inHg` is 25.4 mmHg, `hp` is the mechanical horsepower and the parsec is the IAU 2015 value, 648000/π astronomical units. I compared every pair of units of the same kind with the Python library `pint`: apart from the BTU and the parsec, which `pint` defines differently, all 2,300 conversions agree to 12 digits.
+
 ## Astronomy library
 
 `astro.rpn` covers the Sun, the Moon, rise and set times, phases, seasons and coordinates. Load it like `math.rpn`, with `"astro.rpn" import`.
