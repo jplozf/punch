@@ -1,0 +1,55 @@
+# menu_demo.rpn - a Clipper menu, the way it was done in the xBase days.
+#
+#   punch menu_demo.rpn
+#
+# The Clipper original:
+#
+#   LOCAL nChoice := 1
+#   LOCAL cOldColor := SETCOLOR("W+/B,N/W,,,W+/B")
+#   DO WHILE .T.
+#      CLEAR
+#      @ 1, 2 SAY "GESTION - MENU PRINCIPAL"
+#      @ 3, 4 PROMPT "Clients"  MESSAGE "Consulter ou modifier les clients"
+#      @ 4, 4 PROMPT "Factures" MESSAGE "Saisie et edition des factures"
+#      @ 5, 4 PROMPT "Quitter"  MESSAGE "Retour au systeme"
+#      MENU TO nChoice
+#      DO CASE ... ENDCASE
+#   ENDDO
+#   SETCOLOR(cOldColor)
+
+# The two screens that the menu leads to: a title, and a key to press.
+{
+  scr-clear
+  1 2 "CLIENTS" say
+  3 2 "Here the customers would be listed and edited." say
+  maxrow 1 - 2 "Press any key to go back to the menu" say
+  0 inkey drop
+} 'clients-screen sto
+
+{
+  scr-clear
+  1 2 "FACTURES" say
+  3 2 "Here the invoices would be entered and printed." say
+  maxrow 1 - 2 "Press any key to go back to the menu" say
+  0 inkey drop
+} 'invoices-screen sto
+
+1 'nChoice sto                                   # LOCAL nChoice := 1
+true 'running sto                                # the flag that EXIT will clear
+"W+/B,N/W,,,W+/B" setcolor 'cOldColor sto        # LOCAL cOldColor := SETCOLOR(...)
+
+{ running } {                                    # DO WHILE .T.
+  scr-clear                                      # CLEAR
+  1 2 "GESTION - MENU PRINCIPAL" say             # @ 1, 2 SAY ...
+  3 4 "Clients"  "Consulter ou modifier les clients" menu-item
+  4 4 "Factures" "Saisie et edition des factures" menu-item
+  5 4 "Quitter"  "Retour au systeme" menu-item
+  nChoice menu 'nChoice sto                      # MENU TO nChoice
+
+  nChoice 1 == { clients-screen } if             # DO CASE
+  nChoice 2 == { invoices-screen } if
+  nChoice 3 == nChoice 0 == or { false 'running sto } if   # EXIT
+} while                                          # ENDDO
+
+cOldColor setcolor drop                          # SETCOLOR(cOldColor)
+scr-clear

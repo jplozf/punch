@@ -31,3 +31,8 @@ X complex.rpn library
 X file handling words
 X cp and mv words
 X 0d, 0b and 0x prefix for integers, binary and hexadecimal 
+X units conversion
+* xbase menus style
+* system commands
+* punch shebang
+* alarms and scheduling

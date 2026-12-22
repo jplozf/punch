@@ -323,6 +323,50 @@ places                                  # all the site names
 
 `place`, `place-add`, `place-del`, `place-find` and `places` work with whichever database is open; `places-init` creates the table in a new one. Names are not case sensitive. `fail` stops a script with a message, as `place` does for an unknown site.
 
+## Text screens
+
+Menus and screens in the manner of Clipper and xBase: colors, text at a given place, boxes and bar menus with a message line. Rows and columns are counted from 0, as in Clipper. This is Clipper's menu program, written with punch words (it is in `menu_demo.rpn`; run it with `punch menu_demo.rpn`):
+
+```
+1 'nChoice sto                                   # LOCAL nChoice := 1
+true 'running sto                                # the flag that EXIT will clear
+"W+/B,N/W,,,W+/B" setcolor 'cOldColor sto        # LOCAL cOldColor := SETCOLOR(...)
+
+{ running } {                                    # DO WHILE .T.
+  scr-clear                                      # CLEAR
+  1 2 "GESTION - MENU PRINCIPAL" say             # @ 1, 2 SAY ...
+  3 4 "Clients"  "Consulter ou modifier les clients" menu-item    # @ 3, 4 PROMPT ... MESSAGE ...
+  4 4 "Factures" "Saisie et edition des factures" menu-item
+  5 4 "Quitter"  "Retour au systeme" menu-item
+  nChoice menu 'nChoice sto                      # MENU TO nChoice
+
+  nChoice 1 == { clients-screen } if             # DO CASE
+  nChoice 3 == nChoice 0 == or { false 'running sto } if   # EXIT
+} while                                          # ENDDO
+
+cOldColor setcolor drop                          # SETCOLOR(cOldColor)
+```
+
+| Clipper | punch | What it does |
+|---|---|---|
+| `SETCOLOR("W+/B,N/W")` | `"W+/B,N/W" setcolor` | sets the colors and gives back the old setting; empty fields keep their value; `"" setcolor` only reads |
+| `CLEAR` | `scr-clear` | paints the whole screen in the standard color (`clear` empties the stack, `cls` clears the REPL) |
+| `@ r, c SAY "text"` | `r c "text" say` | writes text in the standard color |
+| `@ t, l, b, r BOX` | `t l b r box`, `dbox` | a single-line or double-line box, its inside cleared |
+| `@ r, c PROMPT "text" MESSAGE "..."` | `r c "text" "..." menu-item` | adds an item to the next menu |
+| `MENU TO n` | `n menu` | runs the menu, starting on item `n`, and gives the choice from 1, or 0 for Esc; the items are used up |
+| `SET MESSAGE TO r` | `r message-row` | the row of the messages; the last row by default, `-1` goes back to it |
+| `MAXROW()`, `MAXCOL()` | `maxrow`, `maxcol` | the last row and column of the terminal |
+| `INKEY(n)` | `n inkey` | a key, as its Clipper code; see below |
+
+**Colors** are written as in Clipper: a foreground and a background, `W+/B` for bright white on blue. The letters are `N` black, `B` blue, `G` green, `BG` cyan, `R` red, `RB` magenta, `GR` brown (yellow with `+`) and `W` white. A `+` makes a color bright, and a `*` on the background makes it bright too. `setcolor` takes up to five colors separated by commas: standard (text and menu items), enhanced (the selected item), border, background and unselected. The default is `W/N,N/W,N,N,N/W`. With `NO_COLOR` set, no colors are used and the selected item is shown in inverse video.
+
+**In a menu**, Up and Left go to the previous item and Down and Right to the next, going round at the ends. Home and PgUp go to the first item, End and PgDn to the last. Enter chooses, Esc gives 0. The first letter of an item chooses it at once, in capitals or not; if several items begin with the same letter, the letter moves on to the next of them. The message of the selected item is shown on the message row.
+
+**`inkey`** waits for a key: `0 inkey` for ever, `2.5 inkey` for up to 2.5 seconds, `-1 inkey` not at all. It gives 0 if no key came. The codes are Clipper's: Enter 13, Esc 27, Tab 9, Backspace 8, Up 5, Down 24, Left 19, Right 4, Home 1, End 6, PgUp 18, PgDn 3, Ins 22, Del 7, Shift+Tab 271, F1 28, F2 -1 to F10 -9, F11 -40, F12 -41, and the character code for everything else. `chr` and `asc` turn a code into a character and back, as in Clipper. A key that does not exist for the terminal gives 0.
+
+While a program waits for keys, the terminal gives them one by one without echo; the REPL puts it back as soon as the line has run. Ctrl+C still stops the program: at a menu it ends the line with `interrupted`, and a script stuck waiting for typed input quits with a second Ctrl+C. The words work on Linux, macOS and the BSDs, and need a terminal: `menu` and `inkey` give an error (`E0007`) otherwise, while `say`, `box` and `scr-clear` print nothing when the output goes to a file. On Windows the program builds, but these words are not supported.
+
 ## Sound
 
 ```
@@ -528,11 +572,12 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 | Logic | `<` `<=` `>` `>=` `==` `!=` `and` `or` `not` `true` `false` |
 | Stack | `.s` `show` `dup` `drop` `swap` `over` `rot` `pick` `depth` `clear` |
 | Data | `type` `concat` `len` `get` `set` `append` `head` `tail` `range` `dict` `dget` `dset` `has` `keys` |
-| Strings | `upper` `lower` `trim` `reverse` `split` `join` `replace` `contains` `starts` `ends` `find` `substr` `repeat` `>str` `>num` |
+| Strings | `chr` `asc` `upper` `lower` `trim` `reverse` `split` `join` `replace` `contains` `starts` `ends` `find` `substr` `repeat` `>str` `>num` |
 | Time | `now` `today` `year` `month` `day` `hour` `minute` `second` `weekday` `date` `time` `datetime` `>date` `add-days` `days-between` |
 | Files | `pwd` `cd` `dir` `ls` `mkdir` `cp` `mv` `rm` `rmdir` `exists?` `edit` `write-json` `read-json` `>json` `json>` |
 | File handles | `fopen` `fclose` `fread` `freadln` `fwrite` `fwriteln` `feof?` `fseek` `ftell` `fsize` `fflush` `handles` |
 | Sound | `beep` `tone` |
+| Text screens | `setcolor` `scr-clear` `say` `box` `dbox` `maxrow` `maxcol` `menu-item` `menu` `message-row` `inkey` |
 | Database | `db-open` `db-new` `db-close` `db-path` `db-query` `db-exec` |
 | Control | `exec` `if` `ifelse` `times` `while` `each` `map` `filter` `reduce` |
 | System | `sto` `rcl` `prompt` `fail` `base` `base?` `cls` `reset` `see` `del` `imports` `forget` `doc` `vars` `print` `println` `format` `import` `help` `undo` `decimals` `decimals?` `fieldwidth` `fieldwidth?` `version` `exit` `quit` `bye` |
@@ -568,8 +613,8 @@ Use `init.rpn` for definitions. An older `init.punch` is still read if there is 
 
 ## Third-party code
 
-punch uses [chzyer/readline](https://github.com/chzyer/readline) (MIT) for line editing, [ncruces/go-sqlite3](https://github.com/ncruces/go-sqlite3) (MIT) with [wazero](https://github.com/tetratelabs/wazero) (Apache 2.0) to run SQLite, which is in the public domain.
+punch uses [chzyer/readline](https://github.com/chzyer/readline) (MIT) for line editing, [ncruces/go-sqlite3](https://github.com/ncruces/go-sqlite3) (MIT) with [wazero](https://github.com/tetratelabs/wazero) (Apache 2.0) to run SQLite, which is in the public domain, and [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) (BSD) for the terminal.
 
 ## License
 
-punch is released under the MIT License. See the [`LICENSE`](mit.md) file.
+punch is released under the MIT License. See the `LICENSE` file.

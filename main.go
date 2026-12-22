@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -332,6 +333,14 @@ type VM struct {
 	db          *sql.DB           // the open SQLite database, if any
 	dbPath      string
 	files       map[int]*fileHandle // open files, by the number fopen gave
+	colorSpec   [5]string           // the colors of setcolor, as text
+	colorAttr   [5]attr
+	colorReady  bool
+	menuItems   []menuItem  // collected by menu-item, used by menu
+	messageRow  int         // row of the menu messages; < 0 for the last row
+	rawRestore  func()      // puts the terminal back from key-by-key mode
+	scriptMode  atomic.Bool // a script is running without the REPL: a second Ctrl+C quits
+	watchOnce   sync.Once
 	nextFile    int
 	readLine    func(prompt string) (string, error) // set by the REPL, for prompt
 	echoLine    string                              // the prompt and input of the current line, kept by cls
@@ -427,6 +436,7 @@ func NewVM(persist bool) (*VM, error) {
 		Sources:     make(map[string]string),
 		decimals:    defaultDecimals,
 		base:        defaultBase,
+		messageRow:  -1,
 		fieldWidth:  defaultFieldWidth,
 		StateDir:    dir,
 		StateFile:   filepath.Join(dir, "state.json"),
@@ -565,7 +575,7 @@ func (vm *VM) PrintHelp() {
 		}
 	}
 
-	categories := []string{"Math", "Logic", "Stack", "Data", "String", "Time", "Sound", "Database", "Files", "Control", "System"}
+	categories := []string{"Math", "Logic", "Stack", "Data", "String", "Time", "Sound", "Database", "Files", "TUI", "Control", "System"}
 	for _, cat := range categories {
 		var names []string
 		for name, doc := range builtinDocs {
@@ -2074,6 +2084,24 @@ func (vm *VM) FormatStack() string {
 }
 
 // runREPL returns true if the user asked for reset.
+// watchInterrupts makes Ctrl+C stop the program at its next step. A script that
+// is stuck, waiting for input, cannot see that: a second Ctrl+C quits at once,
+// after putting the terminal back.
+func (vm *VM) watchInterrupts() {
+	vm.watchOnce.Do(func() {
+		sigs := make(chan os.Signal, 1)
+		signal.Notify(sigs, os.Interrupt)
+		go func() {
+			for range sigs {
+				if vm.interrupted.Swap(true) && vm.scriptMode.Load() {
+					vm.rawOff()
+					os.Exit(130)
+				}
+			}
+		}()
+	})
+}
+
 func runREPL(vm *VM) (restart bool) {
 	color := colorEnabled()
 
@@ -2111,14 +2139,8 @@ func runREPL(vm *VM) (restart bool) {
 
 	// Ctrl+C during evaluation stops the program, not the REPL.
 	// (While readline is waiting, the terminal is raw and no signal is sent.)
-	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, os.Interrupt)
-	defer signal.Stop(sigs)
-	go func() {
-		for range sigs {
-			vm.interrupted.Store(true)
-		}
-	}()
+	vm.scriptMode.Store(false)
+	vm.watchInterrupts()
 
 	fmt.Println(banner())
 
@@ -2187,6 +2209,7 @@ func runREPL(vm *VM) (restart bool) {
 			err = vm.Run(fullInput)
 		}
 		vm.echoLine = ""
+		vm.rawOff() // a program that read keys leaves the terminal as it found it
 		if vm.midLine {
 			fmt.Println()
 			vm.midLine = false
@@ -2231,7 +2254,10 @@ func main() {
 	}
 	defer vm.CloseDB()
 	defer vm.CloseFiles()
+	defer vm.rawOff()
 
+	vm.scriptMode.Store(true)
+	vm.watchInterrupts()
 	for _, script := range scripts {
 		if err := vm.EvalFile(script); err != nil {
 			if errors.Is(err, errExit) {
@@ -2241,6 +2267,9 @@ func main() {
 				return
 			}
 			fmt.Fprintf(os.Stderr, "%s: %v\n", script, err)
+			vm.rawOff() // os.Exit does not run the deferred cleanup
+			vm.CloseFiles()
+			vm.CloseDB()
 			os.Exit(1)
 		}
 	}
@@ -2249,6 +2278,7 @@ func main() {
 		if runREPL(vm) {
 			vm.CloseDB() // exec does not run the deferred closes
 			vm.CloseFiles()
+			vm.rawOff()
 			fmt.Println("Restarting punch...")
 			if err := relaunch(); err != nil {
 				fmt.Fprintf(os.Stderr, "reset failed: %v\n", err)
