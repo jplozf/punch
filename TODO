@@ -32,7 +32,9 @@ X file handling words
 X cp and mv words
 X 0d, 0b and 0x prefix for integers, binary and hexadecimal 
 X units conversion
-* xbase menus style
+* xbase menus and forms style
 * system commands
 * punch shebang
-* alarms and scheduling
+* alarms, events and scheduling
+* input line at bottom and top banner always displayed when in REPL mode
+* F1 : Help - F4 : Tab - F12 : Quit
