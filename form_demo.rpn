@@ -1,0 +1,62 @@
+# form_demo.rpn - a data entry screen, as in the xBase days.
+#
+#   punch form_demo.rpn
+#
+# The Clipper original would have been:
+#
+#   @ 5, 14 SAY "Nom"       GET cName    PICTURE "@!" VALID !EMPTY(cName)
+#   @ 7, 14 SAY "Telephone" GET cPhone   PICTURE "(999) 999-9999"
+#   @ 9, 14 SAY "Age"       GET nAge     PICTURE "999" VALID nAge > 17
+#   @ 11,14 SAY "Actif"     GET lActive  PICTURE "Y"
+#   @ 13,14 SAY "Solde"     GET nBalance PICTURE "9999.99"
+#   READ
+
+"" 'name sto  "" 'phone sto  0 'age sto  true 'active sto  0 'balance sto
+
+"W+/B,N/W,,,N/BG" setcolor 'oldColor sto       # standard, enhanced (the field being edited), unselected (the others)
+scr-clear
+1 2 "FICHE CLIENT" say
+3 1 16 52 box
+
+5 4 "Nom" say
+5 18 'name 30 field "@!" field-picture
+  { name len 0 > } "Le nom est obligatoire" field-valid
+  "Nom du client, en majuscules" field-hint
+
+7 4 "Telephone" say
+7 18 'phone 14 field "(999) 999-9999" field-picture
+  "Dix chiffres" field-hint
+
+9 4 "Age" say
+9 18 'age 3 field "999" field-picture
+  { age 17 > } "Le client doit etre majeur" field-valid
+  "Age en annees, 18 ou plus" field-hint
+
+11 4 "Actif" say
+11 18 'active 1 field "Y" field-picture
+  "O/N: espace pour changer" field-hint
+
+13 4 "Solde" say
+13 18 'balance 7 field "9999.99" field-picture
+  "Solde du compte" field-hint
+
+read-fields                                     # READ
+
+{
+  scr-clear
+  1 2 "FICHE ENREGISTREE" say
+  3 4 "Nom      : " name concat say
+  4 4 "Telephone: " phone concat say
+  5 4 "Age      : " age >str concat say
+  6 4 "Actif    : " active { "oui" } { "non" } ifelse concat say
+  7 4 "Solde    : " balance >str concat say
+}
+{
+  scr-clear
+  1 2 "SAISIE ANNULEE" say
+} ifelse
+
+maxrow 1 - 2 "Appuyez sur une touche" say
+0 inkey drop
+oldColor setcolor drop
+scr-clear

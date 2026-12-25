@@ -35,6 +35,7 @@ X units conversion
 * xbase menus and forms style
 * system commands
 * punch shebang
-* alarms, events and scheduling
+* alarms, events, triggers and scheduling
 * input line at bottom and top banner always displayed when in REPL mode
 * F1 : Help - F4 : Tab - F12 : Quit
+* enhanced interactive help

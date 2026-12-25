@@ -119,7 +119,7 @@ var errorCodes = []struct {
 	{5, []string{"undefined variable", "not found", "cannot redefine", "cannot be a variable", "ambiguous"}},
 	{7, []string{"no editor", "editor failed", "no audio player", "audio player failed", "file handle", "end of file", "not open for", "terminal is required"}},
 	{3, []string{"expects", "requires", "must leave", "must return", "cannot store", "cannot bind"}},
-	{4, []string{"by zero", "negative", "needs", "out of range", "must be", "is not a", "invalid", "empty", "after end", "bad file mode", "overflow", "bad color", "off the screen"}},
+	{4, []string{"by zero", "negative", "needs", "out of range", "must be", "is not a", "invalid", "empty", "after end", "bad file mode", "overflow", "bad color", "off the screen", "bad picture", "is not a number", "must be from", "no field yet"}},
 }
 
 // errorCode returns: 1 unrecognized command, 2 stack underflow, 3 wrong type,

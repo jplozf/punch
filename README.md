@@ -367,6 +367,72 @@ cOldColor setcolor drop                          # SETCOLOR(cOldColor)
 
 While a program waits for keys, the terminal gives them one by one without echo; the REPL puts it back as soon as the line has run. Ctrl+C still stops the program: at a menu it ends the line with `interrupted`, and a script stuck waiting for typed input quits with a second Ctrl+C. The words work on Linux, macOS and the BSDs, and need a terminal: `menu` and `inkey` give an error (`E0007`) otherwise, while `say`, `box` and `scr-clear` print nothing when the output goes to a file. On Windows the program builds, but these words are not supported.
 
+## Fields and forms
+
+Data entry in the manner of Clipper's `GET` and `READ`. `field` binds a variable to a place on the screen, `read-fields` lets the user fill in all the fields, and the variables hold what was typed. (punch already has a `get` word for arrays, so the Clipper name is not used.) `form_demo.rpn` is a complete example, which you can run with `punch form_demo.rpn`:
+
+```
+┌──────────────────────────────────────────────────┐
+│                                                  │
+│  Nom           JEAN DUPONT                       │
+│                                                  │
+│  Telephone     (   )    -                        │
+│                                                  │
+│  Age           0                                 │
+│                                                  │
+│  Actif         Y                                 │
+│                                                  │
+│  Solde         0.00                              │
+└──────────────────────────────────────────────────┘
+```
+
+```
+"" 'name sto   0 'age sto                       # the variables, with a first value
+5 4 "Nom" say
+5 18 'name 30 field "@!" field-picture          # @ 5,18 GET name PICTURE "@!"
+  { name len 0 > } "A name is required" field-valid     # VALID
+  "The name of the customer" field-hint
+9 4 "Age" say
+9 18 'age 3 field "999" field-picture
+  { age 17 > } "The customer must be of age" field-valid
+read-fields                                     # READ: true if accepted, false after Esc
+```
+
+| Word | What it does |
+|---|---|
+| `field` | `row col 'var width field` adds a field that edits the variable. A string, a number and a boolean can be edited, and the variable has to exist |
+| `field-picture` | sets the picture of the field just added |
+| `field-valid` | `{ block } "message" field-valid`: the block has to leave `true` or the user stays in the field and sees the message |
+| `field-when` | `{ block } field-when`: the field can only be entered when the block leaves `true` |
+| `field-hint` | the text shown on the message row (`message-row`, as for menus) while the field is current |
+| `read-fields` | edits the fields added so far and uses them up; gives `true` if accepted, or `false` if the user pressed Esc, in which case every variable is back as it was |
+
+**Pictures.** `"@!"` makes capitals. A template says what can be typed in each place, and it must be as long as the field: `9` a digit, `#` a digit, space or sign, `A` a letter, `N` a letter or digit, `X` anything, `!` anything in capitals, `L` T, F, Y or N, and any other character is a literal that stays in place and is skipped by the cursor, as the parentheses of `"(999) 999-9999"`. A function and a template can be written together: `"@! AA-999"`. For a number, `"999.99"` limits the digits before and after the point, and shows the decimals. For a boolean, `"Y"` shows Y and N instead of T and F; a boolean field is always one character wide. The text of a field with a template contains its literals.
+
+**Keys.**
+
+| Key | What it does |
+|---|---|
+| Enter | accepts the field and goes to the next one; on the last field it ends the form |
+| Tab, Down | the same, but on the last field it goes back to the first |
+| Shift+Tab, Up | goes to the previous field, without checking this one |
+| Ctrl+W, PgUp, PgDn | ends the form at once |
+| Esc | abandons the form |
+| Left, Right, Home, End | move in the field |
+| Backspace, Del | delete a character |
+| Ctrl+Y, Ctrl+U | delete to the end of the field, undo what was typed in this field |
+| Ins | switches between inserting and overwriting (inserting is the default) |
+| Y, N, T, F, space | in a boolean field |
+
+**How it works.**
+- The variable is changed as the user leaves each field, so the blocks of `field-valid` and `field-when` see the new values. A `field-valid` block is run when leaving a field forward; ending the form checks all the fields again, as one may have been left with Up, and brings the user back to the first one that is wrong.
+- A block can change other variables, such as a total: the fields that show them are redrawn at once. A `field-when` block is run each time the field is reached; if no field can be entered, `read-fields` ends at once.
+- A number field is edited as text. The first key typed replaces the number, as in Clipper, unless the cursor was moved first. Text that is not a number (a lone `-`) is refused with a message. An integer stays an integer if the new value is whole.
+- When a field is full, typing is refused (with a beep); Left goes back onto the last character, and Backspace deletes it.
+- The field being edited uses the second color of `setcolor` (enhanced), and the others the fifth (unselected). With `NO_COLOR` the current field is in inverse video and the others are underlined.
+- A block must leave exactly one `true` or `false`, otherwise the form ends with an error. Ctrl+C ends it with `interrupted`, and the screen and the keyboard are put back as in a menu.
+- There are no date fields (use a text field with `"9999-99-99"` and check it in a `field-valid` block), no scrolling fields, and no text areas.
+
 ## Sound
 
 ```
@@ -577,7 +643,7 @@ Stack effects read `( before -- after )`. Run `help` in the REPL for details.
 | Files | `pwd` `cd` `dir` `ls` `mkdir` `cp` `mv` `rm` `rmdir` `exists?` `edit` `write-json` `read-json` `>json` `json>` |
 | File handles | `fopen` `fclose` `fread` `freadln` `fwrite` `fwriteln` `feof?` `fseek` `ftell` `fsize` `fflush` `handles` |
 | Sound | `beep` `tone` |
-| Text screens | `setcolor` `scr-clear` `say` `box` `dbox` `maxrow` `maxcol` `menu-item` `menu` `message-row` `inkey` |
+| Text screens | `setcolor` `scr-clear` `say` `box` `dbox` `maxrow` `maxcol` `menu-item` `menu` `message-row` `inkey` `field` `field-picture` `field-valid` `field-when` `field-hint` `read-fields` |
 | Database | `db-open` `db-new` `db-close` `db-path` `db-query` `db-exec` |
 | Control | `exec` `if` `ifelse` `times` `while` `each` `map` `filter` `reduce` |
 | System | `sto` `rcl` `prompt` `fail` `base` `base?` `cls` `reset` `see` `del` `imports` `forget` `doc` `vars` `print` `println` `format` `import` `help` `undo` `decimals` `decimals?` `fieldwidth` `fieldwidth?` `version` `exit` `quit` `bye` |
@@ -617,4 +683,4 @@ punch uses [chzyer/readline](https://github.com/chzyer/readline) (MIT) for line 
 
 ## License
 
-punch is released under the MIT License. See the `LICENSE` file.
+punch is released under the MIT License. See [`LICENSE`](mit.md) file.

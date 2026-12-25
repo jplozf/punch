@@ -115,6 +115,8 @@ func (vm *VM) style(which int) string {
 		return vm.colorAttr[which].sgr()
 	case which == colEnhanced:
 		return "\033[0;7m"
+	case which == colUnselected:
+		return "\033[0;4m" // the fields of a form are underlined
 	}
 	return "\033[0m"
 }

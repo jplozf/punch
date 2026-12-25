@@ -336,10 +336,11 @@ type VM struct {
 	colorSpec   [5]string           // the colors of setcolor, as text
 	colorAttr   [5]attr
 	colorReady  bool
-	menuItems   []menuItem  // collected by menu-item, used by menu
-	messageRow  int         // row of the menu messages; < 0 for the last row
-	rawRestore  func()      // puts the terminal back from key-by-key mode
-	scriptMode  atomic.Bool // a script is running without the REPL: a second Ctrl+C quits
+	menuItems   []menuItem   // collected by menu-item, used by menu
+	fields      []*formField // collected by field, used by read-fields
+	messageRow  int          // row of the menu messages; < 0 for the last row
+	rawRestore  func()       // puts the terminal back from key-by-key mode
+	scriptMode  atomic.Bool  // a script is running without the REPL: a second Ctrl+C quits
 	watchOnce   sync.Once
 	nextFile    int
 	readLine    func(prompt string) (string, error) // set by the REPL, for prompt
